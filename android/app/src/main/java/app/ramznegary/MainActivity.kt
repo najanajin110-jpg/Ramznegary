@@ -191,7 +191,7 @@ private fun RamznegaryApp() {
                         }) { Text("بازیابی کلید") }
                         OutlinedButton(enabled = roomKey.isNotBlank(), onClick = {
                             savedRoomKey = roomKey
-                            preferences.edit().putString("room_key", roomKey).apply()
+                            RoomKeyVault.save(context, roomKey)
                             notice = "کلید روی این دستگاه ذخیره شد."
                         }) { Text("ذخیره کلید") }
                         OutlinedButton(enabled = roomKey.isNotBlank(), onClick = {
