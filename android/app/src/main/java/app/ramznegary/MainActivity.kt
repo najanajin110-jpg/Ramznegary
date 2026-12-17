@@ -89,8 +89,7 @@ private fun RamznegaryApp() {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    val preferences = remember { context.getSharedPreferences("ramznegary", 0) }
-    var savedRoomKey by remember { mutableStateOf(preferences.getString("room_key", "") ?: "") }
+    var savedRoomKey by remember { mutableStateOf(RoomKeyVault.load(context)) }
     var chatMode by remember { mutableStateOf("direct") }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -183,7 +182,7 @@ private fun RamznegaryApp() {
                         OutlinedButton(onClick = {
                             roomKey = MessageCrypto.newRoomKey()
                             savedRoomKey = roomKey
-                            preferences.edit().putString("room_key", roomKey).apply()
+                            RoomKeyVault.save(context, roomKey)
                             notice = "کلید امن ساخته و در همین دستگاه ذخیره شد."
                         }) { Text("ساخت کلید") }
                         OutlinedButton(enabled = savedRoomKey.isNotBlank(), onClick = {
