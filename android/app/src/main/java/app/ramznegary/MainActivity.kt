@@ -78,8 +78,8 @@ private suspend fun registerUsername(username: String, password: String): String
     }
 }
 
-private fun roomTopic(key: String): String {
-    val bytes = MessageDigest.getInstance("SHA-256").digest(key.toByteArray(Charsets.UTF_8))
+private fun roomTopic(key: String, mode: String): String {
+    val bytes = MessageDigest.getInstance("SHA-256").digest("$mode:$key".toByteArray(Charsets.UTF_8))
     val hex = bytes.joinToString("") { "%02x".format(it) }
     return "room:$hex"
 }
@@ -89,6 +89,9 @@ private fun RamznegaryApp() {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val preferences = remember { context.getSharedPreferences("ramznegary", 0) }
+    var savedRoomKey by remember { mutableStateOf(preferences.getString("room_key", "") ?: "") }
+    var chatMode by remember { mutableStateOf("direct") }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var roomKey by remember { mutableStateOf("") }
@@ -165,6 +168,12 @@ private fun RamznegaryApp() {
                         modifier = Modifier.fillMaxWidth()
                     ) { Text(if (busy) "در حال انجام..." else if (creatingAccount) "ساخت حساب و ورود" else "ورود") }
                 } else {
+                    Text("نوع گفتگو", color = Color.White)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = chatMode == "direct", onClick = { chatMode = "direct" }, label = { Text("دونفره") })
+                        FilterChip(selected = chatMode == "group", onClick = { chatMode = "group" }, label = { Text("گروهی") })
+                    }
+                    Text(if (chatMode == "direct") "برای گفت‌وگوی دونفره، کلید را فقط با همان یک نفر به اشتراک بگذار." else "برای گفت‌وگوی گروهی، همین کلید را با اعضای گروه به اشتراک بگذار.", color = Color(0xFFB8C6E8), style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(
                         value = roomKey, onValueChange = { roomKey = it },
                         label = { Text("کلید مشترک اتاق") },
@@ -173,25 +182,36 @@ private fun RamznegaryApp() {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = {
                             roomKey = MessageCrypto.newRoomKey()
-                            notice = "کلید ۲۵۶ بیتی ساخته شد؛ آن را فقط به اعضای موردنظر بده."
+                            savedRoomKey = roomKey
+                            preferences.edit().putString("room_key", roomKey).apply()
+                            notice = "کلید امن ساخته و در همین دستگاه ذخیره شد."
                         }) { Text("ساخت کلید") }
+                        OutlinedButton(enabled = savedRoomKey.isNotBlank(), onClick = {
+                            roomKey = savedRoomKey
+                            notice = "کلید ذخیره‌شده بازیابی شد."
+                        }) { Text("بازیابی کلید") }
+                        OutlinedButton(enabled = roomKey.isNotBlank(), onClick = {
+                            savedRoomKey = roomKey
+                            preferences.edit().putString("room_key", roomKey).apply()
+                            notice = "کلید روی این دستگاه ذخیره شد."
+                        }) { Text("ذخیره کلید") }
                         OutlinedButton(enabled = roomKey.isNotBlank(), onClick = {
                             clipboard.setText(AnnotatedString(roomKey))
                             notice = "کلید کپی شد؛ آن را برای مخاطب موردنظر بفرست."
                         }) { Text("کپی کلید") }
                         OutlinedButton(enabled = roomKey.isNotBlank(), onClick = {
-                            val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "کلید گفت‌وگوی رمزنگاری‌شده: $roomKey") }
+                            val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "نوع گفتگو: ${if (chatMode == "direct") "دونفره" else "گروهی"}\nکلید گفت‌وگوی رمزنگاری‌شده: $roomKey\nدر برنامه رمزنگاری، همین نوع گفتگو را انتخاب و کلید را وارد کن.") }
                             context.startActivity(Intent.createChooser(send, "ارسال کلید"))
                         }) { Text("اشتراک‌گذاری") }
                     }
                     Button(
-                            enabled = !busy && roomKey.length >= 12,
+                            enabled = !busy && roomKey.length >= 16,
                             onClick = {
                                 scope.launch {
                                     busy = true
                                     try {
                                         channel?.let { supabase.realtime.removeChannel(it) }
-                                        val newChannel = supabase.realtime.channel(roomTopic(roomKey)) { isPrivate = true }
+                                        val newChannel = supabase.realtime.channel(roomTopic(roomKey, chatMode)) { isPrivate = true }
                                         channel = newChannel
                                         launch {
                                             newChannel.broadcastFlow<JsonObject>("message").collect { payload ->
@@ -212,7 +232,7 @@ private fun RamznegaryApp() {
                                         }
                                         newChannel.subscribe(blockUntilSubscribed = true)
                                         activeRoom = true
-                                        notice = "به اتاق متصل شدی. هرکسی حساب داشته باشد و کلید اتاق را بداند می‌تواند عضو شود."
+                                        notice = if (chatMode == "direct") "به گفت‌وگوی دونفره وصل شدی. فقط کلید را با مخاطب موردنظر به اشتراک بگذار." else "به گفت‌وگوی گروهی وصل شدی. اعضای دارای کلید می‌توانند وارد شوند."
                                     } catch (e: Exception) {
                                         notice = "اتصال به اتاق ناموفق بود: ${e.message ?: "خطای شبکه"}"
                                     } finally { busy = false }
