@@ -16,7 +16,7 @@ button{border:0;border-radius:9px;padding:11px 14px;background:#829cff;color:#09
 <h1>رمزنگاری خصوصی</h1><p class="sub">یک کلید مشترک، تبدیل پیام و گفتگوی دونفره</p>
 <section><h2>۱. کلید مشترک</h2><div class="row"><input id="key" placeholder="کلید مشترک را وارد کنید"><button id="generate">تولید کلید مشترک</button><button class="secondary" id="copykey">کپی</button></div><p class="hint">۱) نفر اول کلید بسازد و کپی کند. ۲) آن را خصوصی برای نفر دوم بفرستد. ۳) نفر دوم همین کلید را اینجا وارد کند و «اتصال» را بزند. هر دو باید کلید یکسان داشته باشند.</p></section>
 <section><h2>۲. ارسال دستی پیام رمزدار</h2><p class="hint">اگر می‌خواهید پیام را بیرون از این گفت‌وگو (مثلاً در پیام‌رسان دیگری) بفرستید، متن را اینجا رمز کنید، نتیجه را کپی و برای طرف مقابل ارسال کنید. او کد را همین‌جا وارد می‌کند و «تبدیل کد به پیام» را می‌زند.</p><textarea id="source" placeholder="متن پیام یا کد رمزگذاری‌شده را وارد کنید"></textarea><div class="row"><button id="encrypt">تبدیل پیام به کد</button><button class="secondary" id="decrypt">تبدیل کد به پیام</button><button class="secondary" id="copyout">کپی نتیجه</button></div><p class="hint">نتیجه:</p><div id="output" class="output"></div><div id="cryptostatus" class="hint"></div></section>
-<section><h2>۳. گفتگوی زنده مشترک</h2><p class="hint">برای چت داخل همین سایت، لازم نیست دستی کد بسازید؛ پیام را در کادر پایین بنویسید و «ارسال» را بزنید. سایت آن را خودکار رمزنگاری می‌کند و برای طرف مقابل می‌فرستد.</p><div class="row"><input id="nickname" placeholder="نام نمایشی"><button id="connect" class="secondary">اتصال</button></div><div id="status" class="hint">ابتدا کلید مشترک را وارد کنید؛ سپس هر دو نفر با همان کلید «اتصال» را بزنند.</div><div id="chat" class="chat"></div><div class="row"><input id="message" placeholder="پیام خود را بنویسید"><button id="send" disabled>ارسال</button></div></section>
+<section><h2>۳. گفتگوی زنده مشترک</h2><p class="hint">نفر اول کلید را در بخش بالا تولید می‌کند. نفر دوم همان کلید را در کادر زیر می‌چسباند. سپس هر دو «اتصال» را می‌زنند. پیام‌های این بخش خودکار رمزنگاری می‌شوند؛ برای چت زنده نیازی به تبدیل دستی پیام به کد نیست.</p><div class="row"><input id="chatKeyInput" placeholder="کلید مشترک را اینجا وارد یا جای‌گذاری کنید"><button id="connect" class="secondary">اتصال</button></div><div class="row"><input id="nickname" placeholder="نام نمایشی"></div><div id="status" class="hint">ابتدا کلید مشترک را وارد کنید؛ سپس هر دو نفر با همان کلید «اتصال» را بزنند.</div><div id="chat" class="chat"></div><div class="row"><input id="message" placeholder="پیام خود را بنویسید"><button id="send" disabled>ارسال</button></div></section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
@@ -30,7 +30,7 @@ function status(id,s){$(id).textContent=s}
 async function chatKey(){const raw=un64($("key").value.trim());if(raw.length!==32)throw Error("کلید مشترک معتبر نیست.");return crypto.subtle.importKey("raw",raw,"AES-GCM",false,["encrypt","decrypt"])}
 async function encryptChat(text){const iv=crypto.getRandomValues(new Uint8Array(12)),k=await chatKey(),data=await crypto.subtle.encrypt({name:"AES-GCM",iv},k,te.encode(text));return "RZC1."+b64(iv)+"."+b64(data)}
 async function decryptChat(value){const p=value.split(".");if(p.length!==3||p[0]!=="RZC1")throw Error("قالب پیام نامعتبر است.");const k=await chatKey(),data=await crypto.subtle.decrypt({name:"AES-GCM",iv:un64(p[1])},k,un64(p[2]));return td.decode(data)}
-$("generate").onclick=()=>{$("key").value=b64(crypto.getRandomValues(new Uint8Array(32)));status("cryptostatus","کلید ساخته شد؛ آن را با نفر دوم به‌صورت امن به اشتراک بگذارید.")};
+$("generate").onclick=()=>{const generated=b64(crypto.getRandomValues(new Uint8Array(32)));$("key").value=generated;$("chatKeyInput").value=generated;status("cryptostatus","کلید ساخته شد؛ آن را کپی کنید و خصوصی برای نفر دوم بفرستید.")};
 $("copykey").onclick=async()=>{if(!$("key").value)return;await navigator.clipboard.writeText($("key").value);status("cryptostatus","کلید کپی شد.")};
 $("encrypt").onclick=async()=>{try{const raw=un64($("key").value.trim());if(raw.length!==32)throw Error("کلید معتبر نیست؛ از دکمه تولید کلید استفاده کنید.");const iv=crypto.getRandomValues(new Uint8Array(12)),k=await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["encrypt"]),cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv},k,te.encode($("source").value));$("output").textContent="RZ1."+b64(iv)+"."+b64(cipher);status("cryptostatus","پیام رمزگذاری شد.")}catch(e){status("cryptostatus",e.message)}};
 $("decrypt").onclick=async()=>{try{const raw=un64($("key").value.trim()),p=$("source").value.trim().split(".");if(raw.length!==32||p.length!==3||p[0]!=="RZ1")throw Error();const k=await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["decrypt"]),plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:un64(p[1])},k,un64(p[2]));$("output").textContent=td.decode(plain);status("cryptostatus","پیام رمزگشایی شد.")}catch(e){status("cryptostatus","رمزگشایی نشد؛ کد و کلید را بررسی کنید.")}};
@@ -38,8 +38,9 @@ $("copyout").onclick=async()=>{if($("output").textContent)await navigator.clipbo
 let sb=null,ch=null,connectedKey="";
 $("connect").onclick=async()=>{
  try{
-  const key=$("key").value.trim();
-  if(!key)throw Error("ابتدا کلید مشترک را وارد کنید.");
+  const key=$("chatKeyInput").value.trim()||$("key").value.trim();
+  if(!key)throw Error("کلید مشترک را در کادر همین بخش وارد کنید.");
+  $("key").value=key;
   const raw=un64(key);
   if(raw.length!==32)throw Error("کلید معتبر نیست؛ کلید کامل تولیدشده را وارد کنید.");
   await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["encrypt","decrypt"]);
@@ -69,6 +70,7 @@ $("connect").onclick=async()=>{
   });
  }catch(e){status("status",e.message);$("send").disabled=true;}
 };
+$("chatKeyInput").addEventListener("input",()=>{$("key").value=$("chatKeyInput").value;});
 $("key").addEventListener("input",()=>{
  if(connectedKey&&$("key").value.trim()!==connectedKey){
   $("send").disabled=true;
