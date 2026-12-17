@@ -29,6 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.json.JSONObject
@@ -210,6 +211,8 @@ private fun RamznegaryApp() {
                                     busy = true
                                     try {
                                         channel?.let { supabase.realtime.removeChannel(it) }
+                                        // Ensure the current authenticated session JWT is applied to private Realtime channels.
+                                        supabase.realtime.setAuth()
                                         val newChannel = supabase.realtime.channel(roomTopic(roomKey, chatMode)) { isPrivate = true }
                                         channel = newChannel
                                         launch {
@@ -229,11 +232,19 @@ private fun RamznegaryApp() {
                                                 }
                                             }
                                         }
-                                        newChannel.subscribe(blockUntilSubscribed = true)
+                                        withTimeout(20_000) {
+                                            newChannel.subscribe(blockUntilSubscribed = true)
+                                        }
                                         activeRoom = true
                                         notice = if (chatMode == "direct") "به گفت‌وگوی دونفره وصل شدی. فقط کلید را با مخاطب موردنظر به اشتراک بگذار." else "به گفت‌وگوی گروهی وصل شدی. اعضای دارای کلید می‌توانند وارد شوند."
                                     } catch (e: Exception) {
-                                        notice = "اتصال به اتاق ناموفق بود: ${e.message ?: "خطای شبکه"}"
+                                        activeRoom = false
+                                        channel?.let { runCatching { supabase.realtime.removeChannel(it) } }
+                                        channel = null
+                                        val detail = e.message?.takeIf { it.isNotBlank() } ?: e::class.simpleName ?: "خطای شبکه"
+                                        notice = if (e is kotlinx.coroutines.TimeoutCancellationException) {
+                                            "اتصال بیش از ۲۰ ثانیه طول کشید. اینترنت، وضعیت Realtime و مجوز کانال خصوصی Supabase را بررسی کن."
+                                        } else "اتصال به اتاق ناموفق بود: $detail"
                                     } finally { busy = false }
                                 }
                             }
