@@ -14,9 +14,9 @@ button{border:0;border-radius:9px;padding:11px 14px;background:#829cff;color:#09
 </style></head>
 <body><main>
 <h1>رمزنگاری خصوصی</h1><p class="sub">یک کلید مشترک، تبدیل پیام و گفتگوی دونفره</p>
-<section><h2>۱. کلید مشترک</h2><div class="row"><input id="key" placeholder="کلید مشترک را وارد کنید"><button id="generate">تولید کلید مشترک</button><button class="secondary" id="copykey">کپی</button></div><p class="hint">هر دو نفر باید دقیقاً همین کلید را داشته باشند. کلید را فقط از راه امن به اشتراک بگذارید.</p></section>
+<section><h2>۱. کلید مشترک</h2><div class="row"><input id="key" placeholder="کلید مشترک را وارد کنید"><button id="generate">تولید کلید مشترک</button><button class="secondary" id="copykey">کپی</button></div><p class="hint">۱) نفر اول کلید بسازد و کپی کند. ۲) آن را خصوصی برای نفر دوم بفرستد. ۳) نفر دوم همین کلید را اینجا وارد کند و «اتصال» را بزند. هر دو باید کلید یکسان داشته باشند.</p></section>
 <section><h2>۲. تبدیل پیام و کد</h2><textarea id="source" placeholder="متن پیام یا کد رمزگذاری‌شده را وارد کنید"></textarea><div class="row"><button id="encrypt">تبدیل پیام به کد</button><button class="secondary" id="decrypt">تبدیل کد به پیام</button><button class="secondary" id="copyout">کپی نتیجه</button></div><p class="hint">نتیجه:</p><div id="output" class="output"></div><div id="cryptostatus" class="hint"></div></section>
-<section><h2>۳. گفتگوی مشترک</h2><div class="row"><input id="nickname" placeholder="نام نمایشی"><button id="connect" class="secondary">اتصال</button></div><div id="status" class="hint">برای فعال شدن گفتگوی زنده، اطلاعات اتصال Supabase باید در فایل تنظیم شود.</div><div id="chat" class="chat"></div><div class="row"><input id="message" placeholder="پیام خود را بنویسید"><button id="send" disabled>ارسال</button></div></section>
+<section><h2>۳. گفتگوی مشترک</h2><div class="row"><input id="nickname" placeholder="نام نمایشی"><button id="connect" class="secondary">اتصال</button></div><div id="status" class="hint">ابتدا کلید مشترک را وارد کنید؛ سپس هر دو نفر با همان کلید «اتصال» را بزنند.</div><div id="chat" class="chat"></div><div class="row"><input id="message" placeholder="پیام خود را بنویسید"><button id="send" disabled>ارسال</button></div></section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
