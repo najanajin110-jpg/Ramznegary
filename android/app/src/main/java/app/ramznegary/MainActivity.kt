@@ -20,6 +20,7 @@ import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.realtime.Realtime
 import io.github.jan.supabase.realtime.broadcastFlow
 import io.github.jan.supabase.realtime.channel
+import io.github.jan.supabase.realtime.realtime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -270,70 +271,5 @@ private fun RamznegaryApp() {
                 )
             }
         }
-    }
-}
-
-private data class EncryptedPayload(
-    val ciphertext: String,
-    val salt: String,
-    val nonce: String
-)
-
-private object MessageCrypto {
-    private const val ITERATIONS = 210_000
-    private const val KEY_BITS = 256
-    private val secureRandom = java.security.SecureRandom()
-
-    fun newRoomKey(): String {
-        val bytes = ByteArray(32)
-        secureRandom.nextBytes(bytes)
-        return android.util.Base64.encodeToString(
-            bytes,
-            android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING
-        )
-    }
-
-    private fun deriveKey(roomKey: String, salt: ByteArray): javax.crypto.SecretKey {
-        require(roomKey.length >= 12) { "کلید اتاق کوتاه است." }
-        val spec = javax.crypto.spec.PBEKeySpec(roomKey.toCharArray(), salt, ITERATIONS, KEY_BITS)
-        return try {
-            val raw = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-                .generateSecret(spec).encoded
-            javax.crypto.spec.SecretKeySpec(raw, "AES")
-        } finally {
-            spec.clearPassword()
-        }
-    }
-
-    fun encrypt(plainText: String, roomKey: String): EncryptedPayload {
-        val salt = ByteArray(16).also(secureRandom::nextBytes)
-        val nonce = ByteArray(12).also(secureRandom::nextBytes)
-        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(
-            javax.crypto.Cipher.ENCRYPT_MODE,
-            deriveKey(roomKey, salt),
-            javax.crypto.spec.GCMParameterSpec(128, nonce)
-        )
-        val encrypted = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
-        val flags = android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING
-        return EncryptedPayload(
-            android.util.Base64.encodeToString(encrypted, flags),
-            android.util.Base64.encodeToString(salt, flags),
-            android.util.Base64.encodeToString(nonce, flags)
-        )
-    }
-
-    fun decrypt(payload: EncryptedPayload, roomKey: String): String {
-        val flags = android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING
-        val salt = android.util.Base64.decode(payload.salt, flags)
-        val nonce = android.util.Base64.decode(payload.nonce, flags)
-        val ciphertext = android.util.Base64.decode(payload.ciphertext, flags)
-        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(
-            javax.crypto.Cipher.DECRYPT_MODE,
-            deriveKey(roomKey, salt),
-            javax.crypto.spec.GCMParameterSpec(128, nonce)
-        )
-        return String(cipher.doFinal(ciphertext), Charsets.UTF_8)
     }
 }
