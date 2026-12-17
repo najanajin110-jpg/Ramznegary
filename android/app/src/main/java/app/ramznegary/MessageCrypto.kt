@@ -54,3 +54,59 @@ object MessageCrypto {
     private fun encode(bytes: ByteArray): String = Base64.encodeToString(bytes, Base64.NO_WRAP or Base64.URL_SAFE)
     private fun decode(value: String): ByteArray = Base64.decode(value, Base64.NO_WRAP or Base64.URL_SAFE)
 }
+
+
+object RoomKeyVault {
+    private const val STORE = "ramznegary_secure"
+    private const val ALIAS = "ramznegary_room_key_v1"
+
+    private fun secretKey(): javax.crypto.SecretKey {
+        val keyStore = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val existing = keyStore.getKey(ALIAS, null) as? javax.crypto.SecretKey
+        if (existing != null) return existing
+        val generator = javax.crypto.KeyGenerator.getInstance(
+            android.security.keystore.KeyProperties.KEY_ALGORITHM_AES,
+            "AndroidKeyStore"
+        )
+        val spec = android.security.keystore.KeyGenParameterSpec.Builder(
+            ALIAS,
+            android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or android.security.keystore.KeyProperties.PURPOSE_DECRYPT
+        ).setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true)
+            .build()
+        generator.init(spec)
+        return generator.generateKey()
+    }
+
+    fun save(context: android.content.Context, value: String) {
+        try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, secretKey())
+            val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+            val combined = cipher.iv + encrypted
+            val encoded = Base64.encodeToString(combined, Base64.NO_WRAP)
+            context.getSharedPreferences(STORE, android.content.Context.MODE_PRIVATE)
+                .edit().putString("room_key", encoded).apply()
+        } catch (_: Exception) {
+            context.getSharedPreferences(STORE, android.content.Context.MODE_PRIVATE)
+                .edit().remove("room_key").apply()
+        }
+    }
+
+    fun load(context: android.content.Context): String {
+        return try {
+            val encoded = context.getSharedPreferences(STORE, android.content.Context.MODE_PRIVATE)
+                .getString("room_key", null) ?: return ""
+            val combined = Base64.decode(encoded, Base64.NO_WRAP)
+            if (combined.size <= 12) return ""
+            val iv = combined.copyOfRange(0, 12)
+            val encrypted = combined.copyOfRange(12, combined.size)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, iv))
+            cipher.doFinal(encrypted).toString(Charsets.UTF_8)
+        } catch (_: Exception) {
+            ""
+        }
+    }
+}
