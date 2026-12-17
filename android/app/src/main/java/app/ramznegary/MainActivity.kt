@@ -144,6 +144,19 @@ private fun RamznegaryApp() {
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth(), singleLine = true
                     )
+                    if (!creatingAccount) {
+                        TextButton(
+                            enabled = !busy,
+                            onClick = {
+                                creatingAccount = true
+                                password = ""
+                                notice = "بازیابی رمز حساب فعلی بدون ایمیل یا شماره بازیابی ممکن نیست. برای ساخت حساب تازه، یک نام کاربری جدید و رمز حداقل ۱۶ نویسه وارد کن."
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("رمز را فراموش کرده‌ای؟ ساخت حساب جدید") }
+                    } else {
+                        Text("برای حساب تازه باید نام کاربریِ استفاده‌نشده انتخاب کنی. حساب قبلی و پیام‌ها یا کلیدهای آن به حساب جدید منتقل نمی‌شوند.", color = Color(0xFFFFD18A), style = MaterialTheme.typography.bodySmall)
+                    }
                     Button(
                         enabled = !busy && username.isNotBlank() && password.length >= 16,
                         onClick = {
