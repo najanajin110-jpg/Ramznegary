@@ -21,7 +21,7 @@ object MessageCrypto {
     private val random = SecureRandom()
 
     fun encrypt(plainText: String, passphrase: String): EncryptedPayload {
-        require(passphrase.length >= 12) { "عبارت اتاق باید حداقل ۱۲ نویسه باشد." }
+        require(passphrase.length >= 16) { "عبارت اتاق باید حداقل ۱۶ نویسه باشد." }
         val salt = ByteArray(16).also(random::nextBytes)
         val nonce = ByteArray(12).also(random::nextBytes)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -31,7 +31,7 @@ object MessageCrypto {
     }
 
     fun decrypt(payload: EncryptedPayload, passphrase: String): String {
-        require(passphrase.length >= 12) { "عبارت اتاق باید حداقل ۱۲ نویسه باشد." }
+        require(passphrase.length >= 16) { "عبارت اتاق باید حداقل ۱۶ نویسه باشد." }
         val salt = decode(payload.salt)
         val nonce = decode(payload.nonce)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
