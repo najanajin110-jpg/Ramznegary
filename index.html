@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>رمزنگاری خصوصی</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:24px 14px;background:#0b1020;color:#eef2ff;font-family:Tahoma,Arial,sans-serif}
+main{max-width:720px;margin:auto}h1{font-size:23px;margin:0 0 6px}.sub,.hint{color:#9aa8c2;font-size:12px;line-height:1.8}
+section{background:#141c30;border:1px solid #283550;border-radius:15px;padding:16px;margin:14px 0}
+h2{font-size:16px;margin:0 0 12px}input,textarea{width:100%;background:#0d1527;color:#eef2ff;border:1px solid #34435f;border-radius:9px;padding:12px;font:inherit;min-width:0}
+textarea{min-height:90px;margin:8px 0;resize:vertical}.row{display:flex;gap:8px;flex-wrap:wrap}.row input{flex:1}
+button{border:0;border-radius:9px;padding:11px 14px;background:#829cff;color:#091126;font:inherit;font-weight:bold;cursor:pointer}.secondary{background:#293955;color:#eef2ff}
+.output,.chat{background:#0d1527;border:1px solid #34435f;border-radius:9px;padding:12px;overflow-wrap:anywhere}.output{direction:ltr;text-align:left;min-height:42px;white-space:pre-wrap}.chat{height:210px;overflow:auto;margin:8px 0}.msg{background:#1b2944;border-radius:9px;padding:9px;margin:7px 0}.msg small{display:block;color:#9aa8c2;font-size:10px;margin-bottom:4px}.status{color:#73ddb4;font-size:12px;margin-top:8px}
+</style></head>
+<body><main>
+<h1>رمزنگاری خصوصی</h1><p class="sub">یک کلید مشترک، تبدیل پیام و گفتگوی دونفره</p>
+<section><h2>۱. کلید مشترک</h2><div class="row"><input id="key" placeholder="کلید مشترک را وارد کنید"><button id="generate">تولید کلید مشترک</button><button class="secondary" id="copykey">کپی</button></div><p class="hint">هر دو نفر باید دقیقاً همین کلید را داشته باشند. کلید را فقط از راه امن به اشتراک بگذارید.</p></section>
+<section><h2>۲. تبدیل پیام و کد</h2><textarea id="source" placeholder="متن پیام یا کد رمزگذاری‌شده را وارد کنید"></textarea><div class="row"><button id="encrypt">تبدیل پیام به کد</button><button class="secondary" id="decrypt">تبدیل کد به پیام</button><button class="secondary" id="copyout">کپی نتیجه</button></div><p class="hint">نتیجه:</p><div id="output" class="output"></div><div id="cryptostatus" class="hint"></div></section>
+<section><h2>۳. گفتگوی مشترک</h2><div class="row"><input id="nickname" placeholder="نام نمایشی"><button id="connect" class="secondary">اتصال</button></div><div id="status" class="hint">برای فعال شدن گفتگوی زنده، اطلاعات اتصال Supabase باید در فایل تنظیم شود.</div><div id="chat" class="chat"></div><div class="row"><input id="message" placeholder="پیام خود را بنویسید"><button id="send" disabled>ارسال</button></div></section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+/* پس از ساخت پروژه Supabase، آدرس و کلید عمومی anon را اینجا قرار دهید. */
+const SUPABASE_URL="YOUR_SUPABASE_PROJECT_URL";
+const SUPABASE_ANON_KEY="YOUR_SUPABASE_ANON_KEY";
+const $=id=>document.getElementById(id),te=new TextEncoder(),td=new TextDecoder();
+const b64=a=>btoa(String.fromCharCode(...new Uint8Array(a))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const un64=s=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/").padEnd(Math.ceil(s.length/4)*4,"=")),c=>c.charCodeAt(0));
+function status(id,s){$(id).textContent=s}
+$("generate").onclick=()=>{$("key").value=b64(crypto.getRandomValues(new Uint8Array(32)));status("cryptostatus","کلید ساخته شد؛ آن را با نفر دوم به‌صورت امن به اشتراک بگذارید.")};
+$("copykey").onclick=async()=>{if(!$("key").value)return;await navigator.clipboard.writeText($("key").value);status("cryptostatus","کلید کپی شد.")};
+$("encrypt").onclick=async()=>{try{const raw=un64($("key").value.trim());if(raw.length!==32)throw Error("کلید معتبر نیست؛ از دکمه تولید کلید استفاده کنید.");const iv=crypto.getRandomValues(new Uint8Array(12)),k=await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["encrypt"]),cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv},k,te.encode($("source").value));$("output").textContent="RZ1."+b64(iv)+"."+b64(cipher);status("cryptostatus","پیام رمزگذاری شد.")}catch(e){status("cryptostatus",e.message)}};
+$("decrypt").onclick=async()=>{try{const raw=un64($("key").value.trim()),p=$("source").value.trim().split(".");if(raw.length!==32||p.length!==3||p[0]!=="RZ1")throw Error();const k=await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["decrypt"]),plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:un64(p[1])},k,un64(p[2]));$("output").textContent=td.decode(plain);status("cryptostatus","پیام رمزگشایی شد.")}catch(e){status("cryptostatus","رمزگشایی نشد؛ کد و کلید را بررسی کنید.")}};
+$("copyout").onclick=async()=>{if($("output").textContent)await navigator.clipboard.writeText($("output").textContent)};
+let sb=null,ch=null;
+$("connect").onclick=async()=>{try{if(!SUPABASE_URL.startsWith("https://")||SUPABASE_ANON_KEY.startsWith("YOUR_"))throw Error("اتصال زنده هنوز پیکربندی نشده است؛ آدرس و کلید Supabase باید در فایل قرار بگیرند.");if(!$("key").value.trim())throw Error("ابتدا کلید مشترک را وارد کنید.");sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);const hash=await crypto.subtle.digest("SHA-256",te.encode($("key").value.trim())),room="room-"+b64(hash).slice(0,32);if(ch)await sb.removeChannel(ch);ch=sb.channel(room,{config:{broadcast:{self:true}}});ch.on("broadcast",{event:"message"},({payload})=>add(payload.name,payload.text));await ch.subscribe(s=>{if(s==="SUBSCRIBED"){status("status","متصل شدید؛ نفر دوم نیز با همین کلید می‌تواند وارد شود.");$("send").disabled=false}})}catch(e){status("status",e.message)}};
+function add(name,text){const m=document.createElement("div"),n=document.createElement("small"),t=document.createElement("div");m.className="msg";n.textContent=name||"کاربر";t.textContent=text;m.append(n,t);$("chat").append(m);$("chat").scrollTop=$("chat").scrollHeight}
+$("send").onclick=async()=>{const text=$("message").value.trim();if(!text||!ch)return;const {error}=await ch.send({type:"broadcast",event:"message",payload:{name:$("nickname").value.trim()||"کاربر",text}});if(error)status("status","ارسال انجام نشد.");else $("message").value=""};
+$("message").addEventListener("keydown",e=>{if(e.key==="Enter")$("send").click()});
+</script></body></html>
