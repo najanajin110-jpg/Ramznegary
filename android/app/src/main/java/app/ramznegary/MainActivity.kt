@@ -1,6 +1,10 @@
 package app.ramznegary
 
 import android.os.Bundle
+import android.content.Intent
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -83,6 +87,8 @@ private fun roomTopic(key: String): String {
 @Composable
 private fun RamznegaryApp() {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var roomKey by remember { mutableStateOf("") }
@@ -131,12 +137,12 @@ private fun RamznegaryApp() {
                     )
                     OutlinedTextField(
                         value = password, onValueChange = { password = it },
-                        label = { Text("رمز عبور (حداقل ۱۲ نویسه)") },
+                        label = { Text("رمز عبور (حداقل ۱۶ نویسه)") },
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth(), singleLine = true
                     )
                     Button(
-                        enabled = !busy && username.isNotBlank() && password.length >= 12,
+                        enabled = !busy && username.isNotBlank() && password.length >= 16,
                         onClick = {
                             scope.launch {
                                 busy = true
@@ -162,15 +168,23 @@ private fun RamznegaryApp() {
                     OutlinedTextField(
                         value = roomKey, onValueChange = { roomKey = it },
                         label = { Text("کلید مشترک اتاق") },
-                        visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth(), singleLine = true
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = {
                             roomKey = MessageCrypto.newRoomKey()
                             notice = "کلید ۲۵۶ بیتی ساخته شد؛ آن را فقط به اعضای موردنظر بده."
-                        }) { Text("ساخت کلید اتاق") }
-                        Button(
+                        }) { Text("ساخت کلید") }
+                        OutlinedButton(enabled = roomKey.isNotBlank(), onClick = {
+                            clipboard.setText(AnnotatedString(roomKey))
+                            notice = "کلید کپی شد؛ آن را برای مخاطب موردنظر بفرست."
+                        }) { Text("کپی کلید") }
+                        OutlinedButton(enabled = roomKey.isNotBlank(), onClick = {
+                            val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "کلید گفت‌وگوی رمزنگاری‌شده: $roomKey") }
+                            context.startActivity(Intent.createChooser(send, "ارسال کلید"))
+                        }) { Text("اشتراک‌گذاری") }
+                    }
+                    Button(
                             enabled = !busy && roomKey.length >= 12,
                             onClick = {
                                 scope.launch {
@@ -204,7 +218,7 @@ private fun RamznegaryApp() {
                                     } finally { busy = false }
                                 }
                             }
-                        ) { Text(if (busy) "اتصال..." else "ورود به اتاق") }
+                        ) { Text(if (busy) "اتصال..." else "اتصال") }
                     }
 
                     if (activeRoom) {
