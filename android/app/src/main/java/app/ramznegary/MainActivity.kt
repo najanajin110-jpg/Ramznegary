@@ -239,7 +239,6 @@ private fun RamznegaryApp() {
                                 }
                             }
                         ) { Text(if (busy) "اتصال..." else "اتصال") }
-                    }
 
                     if (activeRoom) {
                         Text("زمان حذف پیام: $seconds ثانیه", color = Color.White)
