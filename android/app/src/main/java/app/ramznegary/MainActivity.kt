@@ -16,9 +16,10 @@ import androidx.compose.ui.unit.dp
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.auth
-import io.github.jan.supabase.auth.providers.Email
+import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.realtime.Realtime
 import io.github.jan.supabase.realtime.broadcastFlow
+import io.github.jan.supabase.realtime.channel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -175,7 +176,7 @@ private fun RamznegaryApp() {
                                     busy = true
                                     try {
                                         channel?.let { supabase.realtime.removeChannel(it) }
-                                        val newChannel = supabase.channel(roomTopic(roomKey)) { isPrivate = true }
+                                        val newChannel = supabase.realtime.channel(roomTopic(roomKey)) { isPrivate = true }
                                         channel = newChannel
                                         launch {
                                             newChannel.broadcastFlow<JsonObject>("message").collect { payload ->
@@ -225,7 +226,7 @@ private fun RamznegaryApp() {
                                             "sender" to JsonPrimitive(username),
                                             "ttl" to JsonPrimitive(seconds)
                                         ))
-                                        channel!!.broadcast(event = "message", payload = payload)
+                                        channel!!.broadcast(event = "message", message = payload)
                                         messages = messages + VisibleMessage(message, username, System.currentTimeMillis() + seconds * 1000L)
                                         message = ""
                                         notice = "پیام رمزگذاری‌شده ارسال شد."
