@@ -92,7 +92,7 @@ $('ocr').onclick=async()=>{
   const found=new Map();
   const known={BTC:'bitcoin',BITCOIN:'bitcoin',ETH:'ethereum',ETHEREUM:'ethereum',SOL:'solana',SOLANA:'solana',XRP:'ripple',RIPPLE:'ripple',BNB:'binancecoin',DOGE:'dogecoin',DOGECOIN:'dogecoin',ADA:'cardano',CARDANO:'cardano',AVAX:'avalanche-2',DOT:'polkadot',LINK:'chainlink',TRX:'tron',TON:'the-open-network',LTC:'litecoin',SHIB:'shiba-inu',BCH:'bitcoin-cash',ATOM:'cosmos',NEAR:'near',UNI:'uniswap',ETC:'ethereum-classic',XLM:'stellar',APT:'aptos',ARB:'arbitrum',OP:'optimism',SUI:'sui',PEPE:'pepe',FIL:'filecoin',ICP:'internet-computer',INJ:'injective-protocol',AAVE:'aave',MATIC:'matic-network',POL:'polygon-ecosystem-token'};
   for(const token of raw.match(/[A-Z][A-Z0-9]{1,11}/g)||[])if(known[token])found.set(known[token],token);
-  const tickerTokens=[...new Set((raw.match(/\\b[A-Z0-9]{2,10}\\b/g)||[]).filter(t=>!['USD','USDT','USDC','BUSD','FDUSD','TUSD','DAI','EUR','GBP','HIGH','LOW','PRICE','CHANGE','VOLUME','MARKET','COIN','NAME','SYMBOL','RANK','24H','7D','1D'].includes(t)))];
+  const tickerTokens=[...new Set((raw.match(/\b[A-Z0-9]{2,10}\b/g)||[]).filter(t=>!['USD','USDT','USDC','BUSD','FDUSD','TUSD','DAI','EUR','GBP','HIGH','LOW','PRICE','CHANGE','VOLUME','MARKET','COIN','NAME','SYMBOL','RANK','24H','7D','1D'].includes(t)))];
   try{
    $('ocrstatus').textContent='در حال تطبیق نمادها با فهرست کامل ارزها…';
    const coinList=await api('https://api.coingecko.com/api/v3/coins/list?include_platform=false');
