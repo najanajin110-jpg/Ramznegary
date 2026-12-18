@@ -98,12 +98,11 @@ private fun RamznegaryApp() {
     var message by remember { mutableStateOf("") }
     var seconds by remember { mutableIntStateOf(15) }
     var signedIn by remember { mutableStateOf(false) }
-    var creatingAccount by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
+        var busy by remember { mutableStateOf(false) }
     var activeRoom by remember { mutableStateOf(false) }
     var messages by remember { mutableStateOf(listOf<VisibleMessage>()) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var notice by remember { mutableStateOf("برای شروع، حساب کاربری بساز یا وارد شو.") }
+    var notice by remember { mutableStateOf("برای شروع، حساب کاربری بساز؛ سپس در برنامه کلید مشترک تولید و برای مخاطبت ارسال کن.") }
     var channel by remember { mutableStateOf<io.github.jan.supabase.realtime.RealtimeChannel?>(null) }
 
     LaunchedEffect(Unit) {
@@ -129,10 +128,7 @@ private fun RamznegaryApp() {
                 Text(if (signedIn) "حساب: $username" else "حساب کاربری مستقل", color = Color(0xFFB8C6E8))
 
                 if (!signedIn) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = !creatingAccount, onClick = { creatingAccount = false }, label = { Text("ورود") })
-                        FilterChip(selected = creatingAccount, onClick = { creatingAccount = true }, label = { Text("ساخت حساب") })
-                    }
+                    Text("برای ورود به برنامه، یک حساب تازه بساز.", color = Color(0xFFB8C6E8))
                     OutlinedTextField(
                         value = username, onValueChange = { username = it.trim().lowercase() },
                         label = { Text("نام کاربری (۳ تا ۲۴ نویسه انگلیسی)") },
@@ -144,17 +140,32 @@ private fun RamznegaryApp() {
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth(), singleLine = true
                     )
-                    if (!creatingAccount) {
-                        TextButton(
-                            enabled = !busy,
-                            onClick = {
-                                creatingAccount = true
-                                password = ""
-                                notice = "بازیابی رمز حساب فعلی بدون ایمیل یا شماره بازیابی ممکن نیست. برای ساخت حساب تازه، یک نام کاربری جدید و رمز حداقل ۱۶ نویسه وارد کن."
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("رمز را فراموش کرده‌ای؟ ساخت حساب جدید") }
-                    } else {
+                    Text(
+                        "پس از ساخت حساب وارد برنامه می‌شوی؛ آنجا می‌توانی کلید مشترک بسازی، ذخیره کنی و برای مخاطبت بفرستی. برای ساخت حساب تازه باید نام کاربریِ استفاده‌نشده انتخاب کنی.",
+                        color = Color(0xFFFFD18A), style = MaterialTheme.typography.bodySmall
+                    )
+                    Button(
+                        enabled = !busy && username.isNotBlank() && password.length >= 16,
+                        onClick = {
+                            scope.launch {
+                                busy = true
+                                try {
+                                    notice = registerUsername(username, password)
+                                    supabase.auth.signInWith(Email) {
+                                        email = accountEmail(username)
+                                        this.password = password
+                                    }
+                                    signedIn = true
+                                    password = ""
+                                    notice = "حساب ساخته شد و وارد برنامه شدی. حالا می‌توانی کلید مشترک بسازی و ارسال کنی."
+                                } catch (e: Exception) {
+                                    notice = e.message ?: "ساخت حساب یا ورود انجام نشد."
+                                } finally { busy = false }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (busy) "در حال ساخت حساب..." else "ساخت حساب و ورود به برنامه") }
+                } else {
                         Text("برای حساب تازه باید نام کاربریِ استفاده‌نشده انتخاب کنی. حساب قبلی و پیام‌ها یا کلیدهای آن به حساب جدید منتقل نمی‌شوند.", color = Color(0xFFFFD18A), style = MaterialTheme.typography.bodySmall)
                     }
                     Button(
