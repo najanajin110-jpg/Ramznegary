@@ -128,7 +128,7 @@ private fun RamznegaryApp() {
                 Text(if (signedIn) "حساب: $username" else "حساب کاربری مستقل", color = Color(0xFFB8C6E8))
 
                 if (!signedIn) {
-                    Text("برای ورود به برنامه، یک حساب تازه بساز.", color = Color(0xFFB8C6E8))
+                    Text("برای ورود به برنامه، حساب بساز یا با همان مشخصات قبلی وارد شو.", color = Color(0xFFB8C6E8))
                     OutlinedTextField(
                         value = username, onValueChange = { username = it.trim().lowercase() },
                         label = { Text("نام کاربری (۳ تا ۲۴ نویسه انگلیسی)") },
@@ -141,7 +141,7 @@ private fun RamznegaryApp() {
                         modifier = Modifier.fillMaxWidth(), singleLine = true
                     )
                     Text(
-                        "پس از ساخت حساب وارد برنامه می‌شوی؛ آنجا می‌توانی کلید مشترک بسازی، ذخیره کنی و برای مخاطبت بفرستی. برای ساخت حساب تازه باید نام کاربریِ استفاده‌نشده انتخاب کنی.",
+                        "اگر نام کاربری جدید باشد حساب ساخته می‌شود؛ اگر قبلاً حساب ساخته‌ای، با همان نام کاربری و رمز وارد می‌شوی.",
                         color = Color(0xFFFFD18A), style = MaterialTheme.typography.bodySmall
                     )
                     Button(
@@ -150,47 +150,21 @@ private fun RamznegaryApp() {
                             scope.launch {
                                 busy = true
                                 try {
-                                    notice = registerUsername(username, password)
+                                    runCatching { registerUsername(username, password) }
                                     supabase.auth.signInWith(Email) {
                                         email = accountEmail(username)
                                         this.password = password
                                     }
                                     signedIn = true
                                     password = ""
-                                    notice = "حساب ساخته شد و وارد برنامه شدی. حالا می‌توانی کلید مشترک بسازی و ارسال کنی."
+                                    notice = "ورود موفق بود. حالا می‌توانی کلید مشترک بسازی و برای مخاطبت بفرستی."
                                 } catch (e: Exception) {
                                     notice = e.message ?: "ساخت حساب یا ورود انجام نشد."
                                 } finally { busy = false }
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (busy) "در حال ساخت حساب..." else "ساخت حساب و ورود به برنامه") }
-                } else {
-                        Text("برای حساب تازه باید نام کاربریِ استفاده‌نشده انتخاب کنی. حساب قبلی و پیام‌ها یا کلیدهای آن به حساب جدید منتقل نمی‌شوند.", color = Color(0xFFFFD18A), style = MaterialTheme.typography.bodySmall)
-                    }
-                    Button(
-                        enabled = !busy && username.isNotBlank() && password.length >= 16,
-                        onClick = {
-                            scope.launch {
-                                busy = true
-                                try {
-                                    if (creatingAccount) {
-                                        notice = registerUsername(username, password)
-                                    }
-                                    supabase.auth.signInWith(Email) {
-                                        email = accountEmail(username)
-                                        this.password = password
-                                    }
-                                    signedIn = true
-                                    password = ""
-                                    notice = "ورود موفق بود. برای گفت‌وگو یک کلید اتاق وارد یا تولید کن."
-                                } catch (e: Exception) {
-                                    notice = e.message ?: "ورود یا ساخت حساب انجام نشد."
-                                } finally { busy = false }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (busy) "در حال انجام..." else if (creatingAccount) "ساخت حساب و ورود" else "ورود") }
+                    ) { Text(if (busy) "در حال ورود..." else "ساخت حساب / ورود") }
                 } else {
                     Text("نوع گفتگو", color = Color.White)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
