@@ -2,6 +2,8 @@ name: Deploy static site to GitHub Pages
 on:
   push:
     branches: ["main"]
+    paths-ignore:
+      - "didban-crypto/**"
   workflow_dispatch:
 permissions:
   contents: read
