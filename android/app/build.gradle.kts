@@ -19,7 +19,7 @@ android {
             storeType = "PKCS12"
             storePassword = "ramznegary-test-store"
             keyAlias = "ramznegary"
-            keyPassword = "ramznegary-test-key"
+            keyPassword = "ramznegary-test-store"
         }
     }
     buildTypes {
