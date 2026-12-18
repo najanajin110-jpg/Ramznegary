@@ -209,11 +209,12 @@ private fun RamznegaryApp() {
                             notice = "کلید روی این دستگاه ذخیره شد."
                         }) { Text("ذخیره کلید") }
                         OutlinedButton(enabled = roomKey.isNotBlank(), onClick = {
-                            clipboard.setText(AnnotatedString(roomKey))
-                            notice = "کلید کپی شد؛ آن را برای مخاطب موردنظر بفرست."
-                        }) { Text("کپی کلید") }
+                            val invite = "دعوت به گفت‌وگوی رمزنگاری‌شده رامزنگاری\nنوع گفتگو: ${if (chatMode == "direct") "دونفره" else "گروهی"}\nکلید دعوت: $roomKey\nدر برنامه، همین نوع گفتگو را انتخاب کن، کلید دعوت را وارد کن و «اتصال» را بزن."
+                            clipboard.setText(AnnotatedString(invite))
+                            notice = "متن دعوت همراه با کلید کپی شد؛ آن را فقط برای اعضای موردنظر بفرست."
+                        }) { Text("کپی دعوت") }
                         OutlinedButton(enabled = roomKey.isNotBlank(), onClick = {
-                            val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "نوع گفتگو: ${if (chatMode == "direct") "دونفره" else "گروهی"}\nکلید گفت‌وگوی رمزنگاری‌شده: $roomKey\nدر برنامه رمزنگاری، همین نوع گفتگو را انتخاب و کلید را وارد کن.") }
+                            val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "دعوت به گفت‌وگوی رمزنگاری‌شده رامزنگاری\nنوع گفتگو: ${if (chatMode == "direct") "دونفره" else "گروهی"}\nکلید دعوت: $roomKey\nدر برنامه، همین نوع گفتگو را انتخاب کن، کلید دعوت را وارد کن و «اتصال» را بزن.") }
                             context.startActivity(Intent.createChooser(send, "ارسال کلید"))
                         }) { Text("اشتراک‌گذاری") }
                     }
@@ -224,9 +225,11 @@ private fun RamznegaryApp() {
                                     busy = true
                                     try {
                                         channel?.let { supabase.realtime.removeChannel(it) }
-                                        // Ensure the current authenticated session JWT is applied to private Realtime channels.
-                                        supabase.realtime.setAuth()
-                                        val newChannel = supabase.realtime.channel(roomTopic(roomKey, chatMode)) { isPrivate = true }
+                                        // The shared secret is hashed into an opaque room topic. Use a public
+                                        // Realtime channel so joining does not depend on missing private-channel
+                                        // RLS policies or a Supabase JWT being refreshed on every device.
+                                        // Message contents remain end-to-end encrypted before broadcast.
+                                        val newChannel = supabase.realtime.channel(roomTopic(roomKey, chatMode)) { isPrivate = false }
                                         channel = newChannel
                                         launch {
                                             newChannel.broadcastFlow<JsonObject>("message").collect { payload ->
