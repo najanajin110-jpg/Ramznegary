@@ -103,7 +103,7 @@ function render(){
   return '<tr><td><div class="coin">'+(c.image?'<img src="'+c.image+'" alt="">':'')+'<div><b>'+c.name+'</b><small>'+String(c.symbol||c.id).toUpperCase()+'</small></div></div></td><td dir="ltr">'+money(c.current_price)+'</td><td class="'+(c.price_change_percentage_24h==null?'':c.price_change_percentage_24h>=0?'up':'down')+'" dir="ltr">'+(c.price_change_percentage_24h==null?'—':c.price_change_percentage_24h.toFixed(2)+'%')+'</td><td><span class="tag '+st[1]+'">'+(c._unavailable?'داده قیمت در دسترس نیست':st[0])+'</span></td><td><button data-toggle-alarm="'+c.id+'" class="'+(alarmOn?'primary':'')+'">'+(alarmOn?'🔔 روشن':'🔕 خاموش')+'</button><small style="display:block;color:var(--muted)">'+n+' آلارم قیمت</small></td><td><button data-alarm="'+c.id+'">تنظیم آلارم</button> <button class="remove" data-remove="'+c.id+'">حذف</button></td></tr>'
  }).join('')||'<tr><td colspan="6" class="empty">هنوز ارزی اضافه نشده است.</td></tr>';
  const chartCatalog=[...new Map([...data,...Object.entries(known).map(([symbol,id])=>({id,name:id.replace(/-/g,' '),symbol}))].map(c=>[c.id,c])).values()];
- $('selected').innerHTML=chartCatalog.map(c=>'<option value="'+c.id+'">'+safe(c.name)+' ('+String(c.symbol||c.id).toUpperCase()+')</option>').join('');
+ $('selected').innerHTML=chartCatalog.map(c=>'<option value="'+c.id+'">'+safeText(c.name)+' ('+String(c.symbol||c.id).toUpperCase()+')</option>').join('');
  if(!chartCatalog.some(c=>c.id===$('selected').value))$('selected').value=chartCatalog[0]?.id||'bitcoin';
  renderAlerts();draw();
 }
@@ -193,11 +193,23 @@ async function draw(){
  cv.width=w*dpr;cv.height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
  try{
   let hist=history[id];
-  if(!hist)hist=await api('https://api.coingecko.com/api/v3/coins/'+encodeURIComponent(id)+'/market_chart?vs_currency=usd&days=7');
+  if(!hist||!Array.isArray(hist.prices)||hist.prices.length<2){
+   try{
+    hist=await api('https://api.coingecko.com/api/v3/coins/'+encodeURIComponent(id)+'/market_chart?vs_currency=usd&days=7');
+   }catch(primaryError){
+    hist=null;
+   }
+   if(!hist||!Array.isArray(hist.prices)||hist.prices.length<2){
+    const base=String(c.symbol||Object.keys(known).find(k=>known[k]===id)||'').toUpperCase();
+    if(!base)throw Error('داده تاریخی این ارز در دسترس نیست');
+    const candles=await api('https://api.binance.com/api/v3/klines?symbol='+encodeURIComponent(base+'USDT')+'&interval=1h&limit=168');
+    hist={prices:candles.map(k=>[+k[0],+k[4]]),total_volumes:candles.map(k=>[+k[0],+k[7]])};
+   }
+  }
   if(request!==chartRequest||$('selected').value!==id)return;
-  history[id]=hist;
   const v=(hist.prices||[]).map(p=>+p[1]).filter(Number.isFinite);
   if(v.length<2)throw Error('داده تاریخی کافی برای این ارز موجود نیست');
+  history[id]=hist;
   const min=Math.min(...v),max=Math.max(...v),range=max-min||1;
   ctx.strokeStyle='#2b3d57';
   for(let i=1;i<4;i++){ctx.beginPath();ctx.moveTo(0,h*i/4);ctx.lineTo(w,h*i/4);ctx.stroke()}
