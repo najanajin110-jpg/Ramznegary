@@ -25,7 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private const val MEDIA_SUPABASE_URL = "https://ohbgfeacwpszzgjeertv.supabase.co"
-private const val MEDIA_MEDIA_SUPABASE_KEY = "sb_publishable_mN0Aii05bLwWPDMPZZOp-g_SdIbAqsd"
+private const val MEDIA_SUPABASE_KEY = "sb_publishable_mN0Aii05bLwWPDMPZZOp-g_SdIbAqsd"
 private const val MEDIA_BUCKET = "encrypted-media"
 private const val MEDIA_CHUNK_BYTES = 16 * 1024 * 1024
 private const val MAX_MEDIA_FILE_BYTES = 1024L * 1024L * 1024L
