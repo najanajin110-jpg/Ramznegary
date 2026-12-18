@@ -41,16 +41,44 @@ const known={BTC:'bitcoin',BITCOIN:'bitcoin',ETH:'ethereum',ETHEREUM:'ethereum',
 function save(){localStorage.setItem('didban_ids',JSON.stringify(ids));localStorage.setItem('didban_alerts',JSON.stringify(alerts));localStorage.setItem('didban_alarm_switches',JSON.stringify(alarmSwitches))}
 function state(msg,kind=''){$('status').textContent=msg;$('dot').className='dot '+kind}
 async function api(url){let r=await fetch(url);if(!r.ok)throw Error('HTTP '+r.status);return r.json()}
-async function load(){ $('refresh').disabled=true;state('در حال دریافت داده…');try{
-let q=encodeURIComponent(ids.join(','));data=ids.length?await api('https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids='+q+'&price_change_percentage=24h%2C7d&per_page=100&page=1'):[];
-data.forEach(c=>prices[c.id]=c.current_price);
-let g=await api('https://api.coingecko.com/api/v3/global');$('mcap').textContent=money(g.data.total_market_cap.usd);$('volume').textContent=money(g.data.total_volume.usd);
-let btc=data.find(c=>c.id==='bitcoin');if(!btc){try{let b=await api('https://api.coingecko.com/api/v3/coins/bitcoin?localization=false&tickers=false&market_data=true');btc={price_change_percentage_24h:b.market_data.price_change_percentage_24h}}catch{}}
-let bc=btc?.price_change_percentage_24h;$('btcchange').textContent=bc==null?'—':bc.toFixed(2)+'%';$('btcchange').className=bc>=0?'up':'down';$('count').textContent=data.length;$('updated').textContent='به‌روزرسانی: '+new Date().toLocaleTimeString('fa-IR');state('داده بازار به‌روز است','ok');render();checkAlerts();
-}catch(e){state('خطا در دریافت داده: '+e.message,'err');$('rows').innerHTML='<tr><td colspan="6" class="empty">اتصال یا محدودیت API را بررسی کن و دوباره تلاش کن.</td></tr>'}finally{$('refresh').disabled=false}}
+async function load(){
+ $('refresh').disabled=true;state('در حال دریافت داده…');
+ const marketUrl='https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids='+encodeURIComponent(ids.join(','))+'&price_change_percentage=24h%2C7d&per_page=100&page=1';
+ const jobs=await Promise.allSettled([
+  ids.length?api(marketUrl):Promise.resolve([]),
+  api('https://api.coingecko.com/api/v3/global')
+ ]);
+ let marketError=null,globalError=null;
+ if(jobs[0].status==='fulfilled'){
+  data=jobs[0].value;
+  const got=new Set(data.map(c=>c.id));
+  ids.filter(id=>!got.has(id)).forEach(id=>{if(!data.some(c=>c.id===id))data.push({id,name:id,symbol:id,image:'',current_price:null,price_change_percentage_24h:null,price_change_percentage_7d:null,_unavailable:true})});
+  data.sort((a,b)=>ids.indexOf(a.id)-ids.indexOf(b.id));
+  data.filter(c=>c.current_price!=null).forEach(c=>prices[c.id]=c.current_price);
+ }else{marketError=jobs[0].reason?.message||'خطای دریافت قیمت';data=ids.map(id=>({id,name:id,symbol:id,image:'',current_price:null,price_change_percentage_24h:null,price_change_percentage_7d:null,_unavailable:true}));}
+ if(jobs[1].status==='fulfilled'){
+  const g=jobs[1].value;$('mcap').textContent=money(g.data.total_market_cap.usd);$('volume').textContent=money(g.data.total_volume.usd);
+ }else globalError=jobs[1].reason?.message||'خطای دریافت آمار بازار';
+ let btc=data.find(c=>c.id==='bitcoin'),bc=btc?.price_change_percentage_24h;
+ if(bc==null){try{let b=await api('https://api.coingecko.com/api/v3/coins/bitcoin?localization=false&tickers=false&market_data=true');bc=b.market_data.price_change_percentage_24h}catch{}}
+ $('btcchange').textContent=bc==null?'—':bc.toFixed(2)+'%';$('btcchange').className=bc==null?'':bc>=0?'up':'down';
+ $('count').textContent=ids.length;$('updated').textContent='به‌روزرسانی: '+new Date().toLocaleTimeString('fa-IR');
+ if(marketError){state('فهرست ذخیره شد؛ دریافت قیمت ناموفق ('+marketError+')','err')}
+ else if(globalError){state('قیمت ارزها دریافت شد؛ آمار کل بازار فعلاً در دسترس نیست','err')}
+ else state('داده بازار به‌روز است','ok');
+ render();checkAlerts();$('refresh').disabled=false;
+}
 function classify(c){let d=c.price_change_percentage_24h,w=c.price_change_percentage_7d;if(d==null||w==null)return ['داده ناکافی','yellow'];if(Math.abs(d)>=12||Math.abs(w)>=25)return ['زیر نظر؛ نوسان زیاد','yellow'];if(d>0&&w>2)return ['بررسی فرصت خرید','green'];if(d<0&&w< -2)return ['بررسی فرصت فروش','red'];return ['زیر نظر','blue']}
-function render(){let term=$('search').value.trim().toLowerCase(),filtered=data.filter(c=>c.name.toLowerCase().includes(term)||c.symbol.includes(term));$('rows').innerHTML=filtered.map(c=>{let st=classify(c);let coinAlerts=alerts.filter(a=>a.id===c.id);let n=coinAlerts.length;let alarmOn=!!alarmSwitches[c.id];return '<tr><td><div class="coin"><img src="'+c.image+'" alt=""><div><b>'+c.name+'</b><small>'+c.symbol.toUpperCase()+'</small></div></div></td><td dir="ltr">'+money(c.current_price)+'</td><td class="'+(c.price_change_percentage_24h>=0?'up':'down')+'" dir="ltr">'+(c.price_change_percentage_24h==null?'—':c.price_change_percentage_24h.toFixed(2)+'%')+'</td><td><span class="tag '+st[1]+'">'+st[0]+'</span></td><td><button data-toggle-alarm="'+c.id+'" class="'+(alarmOn?'primary':'')+'">'+(alarmOn?'🔔 روشن':'🔕 خاموش')+'</button><small style="display:block;color:var(--muted)">'+n+' آلارم قیمت</small></td><td><button data-alarm="'+c.id+'">تنظیم آلارم</button> <button class="remove" data-remove="'+c.id+'">حذف</button></td></tr>'}).join('')||'<tr><td colspan="6" class="empty">ارزی پیدا نشد یا هنوز ارزی اضافه نشده است.</td></tr>';
-$('selected').innerHTML=data.map(c=>'<option value="'+c.id+'">'+c.name+'</option>').join('');if(!data.some(c=>c.id===$('selected').value))$('selected').value=data[0]?.id||'';renderAlerts();draw()}
+function render(){
+ let term=$('search').value.trim().toLowerCase(),filtered=data.filter(c=>(c.name||'').toLowerCase().includes(term)||(c.symbol||'').toLowerCase().includes(term)||c.id.toLowerCase().includes(term));
+ $('rows').innerHTML=filtered.map(c=>{
+  let st=classify(c),coinAlerts=alerts.filter(a=>a.id===c.id),n=coinAlerts.length,alarmOn=!!alarmSwitches[c.id];
+  return '<tr><td><div class="coin">'+(c.image?'<img src="'+c.image+'" alt="">':'')+'<div><b>'+c.name+'</b><small>'+String(c.symbol||c.id).toUpperCase()+'</small></div></div></td><td dir="ltr">'+money(c.current_price)+'</td><td class="'+(c.price_change_percentage_24h==null?'':c.price_change_percentage_24h>=0?'up':'down')+'" dir="ltr">'+(c.price_change_percentage_24h==null?'—':c.price_change_percentage_24h.toFixed(2)+'%')+'</td><td><span class="tag '+st[1]+'">'+(c._unavailable?'داده قیمت در دسترس نیست':st[0])+'</span></td><td><button data-toggle-alarm="'+c.id+'" class="'+(alarmOn?'primary':'')+'">'+(alarmOn?'🔔 روشن':'🔕 خاموش')+'</button><small style="display:block;color:var(--muted)">'+n+' آلارم قیمت</small></td><td><button data-alarm="'+c.id+'">تنظیم آلارم</button> <button class="remove" data-remove="'+c.id+'">حذف</button></td></tr>'
+ }).join('')||'<tr><td colspan="6" class="empty">هنوز ارزی اضافه نشده است.</td></tr>';
+ $('selected').innerHTML=data.map(c=>'<option value="'+c.id+'">'+c.name+' ('+String(c.symbol||c.id).toUpperCase()+')</option>').join('');
+ if(!data.some(c=>c.id===$('selected').value))$('selected').value=data[0]?.id||'';
+ renderAlerts();draw();
+}
 async function draw(){let id=$('selected').value;if(!id){$('charttitle').textContent='ارزی انتخاب نشده';$('indicator').textContent='ابتدا یک ارز اضافه کن.';return}let c=data.find(x=>x.id===id);$('charttitle').textContent='روند '+(c?.name||id);let cv=$('chart'),ctx=cv.getContext('2d'),w=cv.clientWidth,h=cv.clientHeight,dpr=devicePixelRatio||1;cv.width=w*dpr;cv.height=h*dpr;ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h);try{let hist=await api('https://api.coingecko.com/api/v3/coins/'+id+'/market_chart?vs_currency=usd&days=7');history[id]=hist;let v=hist.prices.map(p=>p[1]),min=Math.min(...v),max=Math.max(...v),range=max-min||1;ctx.strokeStyle='#2b3d57';for(let i=1;i<4;i++){ctx.beginPath();ctx.moveTo(0,h*i/4);ctx.lineTo(w,h*i/4);ctx.stroke()}ctx.beginPath();v.forEach((p,i)=>{let x=i/(v.length-1)*w,y=h-10-(p-min)/range*(h-24);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.strokeStyle=v.at(-1)>=v[0]?'#43d6a3':'#ff7784';ctx.lineWidth=2.5;ctx.stroke();let avg=v.slice(-20).reduce((a,b)=>a+b,0)/Math.min(v.length,20);$('indicator').textContent='قیمت: '+money(c?.current_price)+' · میانگین ۲۰ داده اخیر: '+money(avg)+' · کمینه/بیشینه هفته: '+money(min)+' / '+money(max)}catch(e){$('indicator').textContent='دریافت نمودار ممکن نشد؛ ممکن است API محدود شده باشد.'}}
 function renderAlerts(){$('alerts').innerHTML=alerts.length?alerts.map((a,i)=>'<div class="alertitem"><span>'+(data.find(c=>c.id===a.id)?.name||a.id)+' · '+(a.direction==='above'?'بالاتر از':'پایین‌تر از')+' '+money(a.price)+' '+(a.active?'':'· فعال‌شده')+'</span><button class="remove" data-alert="'+i+'">حذف</button></div>').join(''):'<div class="empty">آلارمی ثبت نشده است.</div>'}
 function checkAlerts(){alerts.forEach(a=>{let p=prices[a.id];if(!a.active||!alarmSwitches[a.id]||p==null)return;let hit=a.direction==='above'?p>=a.price:p<=a.price;if(hit){a.active=false;alarmSwitches[a.id]=false;let msg=(data.find(c=>c.id===a.id)?.name||a.id)+' به '+money(p)+' رسید.';if('Notification'in window&&Notification.permission==='granted')new Notification('دیدبان کریپتو',{body:msg});else alert('آلارم قیمت: '+msg)}});save();renderAlerts()}
@@ -89,56 +117,78 @@ $('ocr').onclick=async()=>{
   }
   const raw=textAll.toUpperCase(),norm=normalizeOCR(textAll);
   $('ocrtext').textContent=textAll;
-  const found=new Map();
-  const known={BTC:'bitcoin',BITCOIN:'bitcoin',ETH:'ethereum',ETHEREUM:'ethereum',SOL:'solana',SOLANA:'solana',XRP:'ripple',RIPPLE:'ripple',BNB:'binancecoin',DOGE:'dogecoin',DOGECOIN:'dogecoin',ADA:'cardano',CARDANO:'cardano',AVAX:'avalanche-2',DOT:'polkadot',LINK:'chainlink',TRX:'tron',TON:'the-open-network',LTC:'litecoin',SHIB:'shiba-inu',BCH:'bitcoin-cash',ATOM:'cosmos',NEAR:'near',UNI:'uniswap',ETC:'ethereum-classic',XLM:'stellar',APT:'aptos',ARB:'arbitrum',OP:'optimism',SUI:'sui',PEPE:'pepe',FIL:'filecoin',ICP:'internet-computer',INJ:'injective-protocol',AAVE:'aave',MATIC:'matic-network',POL:'polygon-ecosystem-token'};
-  for(const token of raw.match(/[A-Z][A-Z0-9]{1,11}/g)||[])if(known[token])found.set(known[token],token);
-  const tickerTokens=[...new Set((raw.match(/\b[A-Z0-9]{2,10}\b/g)||[]).filter(t=>!['USD','USDT','USDC','BUSD','FDUSD','TUSD','DAI','EUR','GBP','HIGH','LOW','PRICE','CHANGE','VOLUME','MARKET','COIN','NAME','SYMBOL','RANK','24H','7D','1D'].includes(t)))];
-  try{
-   $('ocrstatus').textContent='در حال تطبیق نمادها با فهرست کامل ارزها…';
-   const coinList=await api('https://api.coingecko.com/api/v3/coins/list?include_platform=false');
-   const bySymbol=new Map();
-   for(const coin of coinList){const sym=String(coin.symbol||'').toUpperCase();if(tickerTokens.includes(sym)){if(!bySymbol.has(sym))bySymbol.set(sym,[]);bySymbol.get(sym).push(coin)}}
-   for(const sym of tickerTokens){const matches=bySymbol.get(sym)||[];if(matches.length===1&&!found.has(matches[0].id))found.set(matches[0].id,sym);else if(matches.length>1){const exact=matches.find(x=>String(x.name||'').toUpperCase()===sym);if(exact&&!found.has(exact.id))found.set(exact.id,sym)}}
-  }catch(e){console.warn('CoinGecko symbol matching unavailable',e)}
-
+  const found=new Map(),tickerTokens=new Set();
+  const ignore=new Set(['IRT','IRR','USD','USDT','USDC','BUSD','FDUSD','TUSD','DAI','EUR','GBP','HIGH','LOW','PRICE','CHANGE','VOLUME','MARKET','COIN','NAME','SYMBOL','RANK','24H','7D','1D','BUY','SELL']);
+  // Exchange tables commonly show symbols as BTC/IRT; capture the symbol immediately before the quote currency.
+  for(const m of raw.matchAll(/([A-Z0-9]{2,12})\s*\/\s*(?:IRT|IRR|USDT|USDC|USD)\b/g)){if(!ignore.has(m[1]))tickerTokens.add(m[1])}
+  // Also capture known tickers anywhere OCR separated them from the quote suffix.
+  for(const token of raw.match(/[A-Z][A-Z0-9]{1,11}/g)||[])if(known[token])tickerTokens.add(token);
+  for(const sym of tickerTokens)if(known[sym])found.set(known[sym],sym);
   const aliases=[
-   [['bitcoin','بیت کوین','بیتکوین'],'bitcoin','Bitcoin / بیت‌کوین'],
-   [['ethereum','ether','اتریوم'],'ethereum','Ethereum / اتریوم'],
-   [['solana','سولانا'],'solana','Solana / سولانا'],
-   [['ripple','ریپل'],'ripple','XRP / ریپل'],
-   [['binance coin','بایننس کوین','بایننس'],'binancecoin','BNB / بایننس کوین'],
-   [['dogecoin','دوج کوین','دوجکوین','دوج'],'dogecoin','Dogecoin / دوج‌کوین'],
-   [['cardano','کاردانو'],'cardano','Cardano / کاردانو'],
-   [['avalanche','اولانچ','آوالانچ'],'avalanche-2','Avalanche / آوالانچ'],
-   [['polkadot','پولکادات'],'polkadot','Polkadot / پولکادات'],
-   [['chainlink','چین لینک','چین‌لینک'],'chainlink','Chainlink / چین‌لینک'],
-   [['tron','ترون'],'tron','TRON / ترون'],
-   [['toncoin','the open network','تون کوین','تون‌کوین'],'the-open-network','TON / تون‌کوین'],
-   [['litecoin','لایت کوین','لایت‌کوین'],'litecoin','Litecoin / لایت‌کوین'],
-   [['shiba inu','شیبا اینو','شیبا'],'shiba-inu','Shiba Inu / شیبا'],
-   [['bitcoin cash','بیت کوین کش','بیت‌کوین کش'],'bitcoin-cash','Bitcoin Cash / بیت‌کوین‌کش'],
-   [['stellar','استلار'],'stellar','Stellar / استلار'],
-   [['uniswap','یونی سواپ','یونی‌سواپ'],'uniswap','Uniswap / یونی‌سواپ'],
-   [['cosmos','کازماس','اتم'],'cosmos','Cosmos / کازماس'],
-   [['near protocol','نیر پروتکل','نیر'],'near','NEAR / نیر'],
-   [['aptos','آپتوس'],'aptos','Aptos / آپتوس'],
-   [['arbitrum','آربیتروم'],'arbitrum','Arbitrum / آربیتروم'],
-   [['optimism','آپتیمیسم'],'optimism','Optimism / آپتیمیسم'],
-   [['sui','سوئی'],'sui','Sui / سوئی'],
-   [['pepe','پپه'],'pepe','Pepe / پپه'],
-   [['filecoin','فایل کوین','فایل‌کوین'],'filecoin','Filecoin / فایل‌کوین'],
-   [['internet computer','اینترنت کامپیوتر'],'internet-computer','Internet Computer / اینترنت کامپیوتر'],
-   [['injective','اینجکتیو'],'injective-protocol','Injective / اینجکتیو'],
-   [['aave','آوه'],'aave','Aave / آوه'],
+   [['bitcoin','بیت کوین','بیتکوین'],'bitcoin','Bitcoin / بیت‌کوین'],[['ethereum','ether','اتریوم'],'ethereum','Ethereum / اتریوم'],
+   [['solana','سولانا'],'solana','Solana / سولانا'],[['ripple','ریپل'],'ripple','XRP / ریپل'],
+   [['binance coin','بایننس کوین','بایننس'],'binancecoin','BNB / بایننس کوین'],[['dogecoin','دوج کوین','دوجکوین','دوج'],'dogecoin','Dogecoin / دوج‌کوین'],
+   [['cardano','کاردانو'],'cardano','Cardano / کاردانو'],[['avalanche','اولانچ','آوالانچ'],'avalanche-2','Avalanche / آوالانچ'],
+   [['polkadot','پولکادات'],'polkadot','Polkadot / پولکادات'],[['chainlink','چین لینک','چین‌لینک'],'chainlink','Chainlink / چین‌لینک'],
+   [['tron','ترون'],'tron','TRON / ترون'],[['toncoin','the open network','تون کوین','تون‌کوین'],'the-open-network','TON / تون‌کوین'],
+   [['litecoin','لایت کوین','لایت‌کوین'],'litecoin','Litecoin / لایت‌کوین'],[['shiba inu','شیبا اینو','شیبا'],'shiba-inu','Shiba Inu / شیبا'],
+   [['bitcoin cash','بیت کوین کش','بیت‌کوین کش'],'bitcoin-cash','Bitcoin Cash / بیت‌کوین‌کش'],[['stellar','استلار'],'stellar','Stellar / استلار'],
+   [['uniswap','یونی سواپ','یونی‌سواپ'],'uniswap','Uniswap / یونی‌سواپ'],[['cosmos','کازماس','اتم'],'cosmos','Cosmos / کازماس'],
+   [['near protocol','نیر پروتکل','نیر'],'near','NEAR / نیر'],[['aptos','آپتوس'],'aptos','Aptos / آپتوس'],
+   [['arbitrum','آربیتروم'],'arbitrum','Arbitrum / آربیتروم'],[['optimism','آپتیمیسم'],'optimism','Optimism / آپتیمیسم'],
+   [['sui','سوئی'],'sui','Sui / سوئی'],[['pepe','پپه'],'pepe','Pepe / پپه'],
+   [['filecoin','فایل کوین','فایل‌کوین'],'filecoin','Filecoin / فایل‌کوین'],[['internet computer','اینترنت کامپیوتر'],'internet-computer','Internet Computer / اینترنت کامپیوتر'],
+   [['injective','اینجکتیو'],'injective-protocol','Injective / اینجکتیو'],[['aave','آوه'],'aave','Aave / آوه'],
    [['polygon','پالیگان'],'matic-network','Polygon / پالیگان']
   ];
   for(const [terms,id,label] of aliases)if(terms.some(term=>norm.includes(normalizeOCR(term))))found.set(id,label);
+  let unresolved=[...tickerTokens].filter(sym=>!known[sym]);
+  // One bulk lookup resolves all symbols when CoinGecko's coin list endpoint is available.
+  try{
+   $('ocrstatus').textContent='در حال تطبیق همه نمادهای پیدا شده با فهرست CoinGecko…';
+   const coinList=await api('https://api.coingecko.com/api/v3/coins/list?include_platform=false');
+   const bySymbol=new Map();
+   for(const coin of coinList){const sym=String(coin.symbol||'').toUpperCase();if(unresolved.includes(sym)){if(!bySymbol.has(sym))bySymbol.set(sym,[]);bySymbol.get(sym).push(coin)}}
+   for(const sym of unresolved){
+    const matches=bySymbol.get(sym)||[];
+    if(matches.length===1)found.set(matches[0].id,sym);
+    else if(matches.length>1){const preferred=matches.find(c=>String(c.name||'').toUpperCase()===sym);if(preferred)found.set(preferred.id,sym)}
+   }
+  }catch(e){console.warn('CoinGecko coin list lookup failed',e)}
+  const resolvedSymbols=new Set([...found.values()].map(v=>String(v).toUpperCase()));
+  const unresolvedFinal=unresolved.filter(sym=>!resolvedSymbols.has(sym));
   const candidates=[...found.entries()];
-  $('candidates').innerHTML=candidates.length?'<p class="hint">متن فارسی و انگلیسی شناسایی شد. موارد درست را بررسی و اضافه کن:</p>'+candidates.map(([id,label])=>'<div class="candidate"><span>'+label+' · '+id+'</span><button data-candidate="'+id+'">افزودن</button></div>').join(''):'<div class="hint">متن تصویر خوانده شد، اما نام یا نماد شناخته‌شده‌ای پیدا نشد. متن OCR بالا را بررسی کن؛ می‌توانی شناسه CoinGecko را دستی وارد کنی.</div>';
-  $('ocrstatus').textContent='پردازش فارسی و انگلیسی تمام شد؛ '+candidates.length+' ارز شناسایی شد.';
+  $('candidates').innerHTML=(candidates.length?'<p class="hint">ارزهای تطبیق‌داده‌شده؛ برای افزودن روی دکمه بزن:</p>'+candidates.map(([id,label])=>'<div class="candidate"><span>'+safeText(label)+' · '+safeText(id)+'</span><button data-candidate="'+safeText(id)+'">افزودن</button></div>').join(''):'')+
+   (unresolvedFinal.length?'<p class="hint">این نمادها هم از تصویر استخراج شدند اما شناسه دقیقشان هنوز تأیید نشده؛ برای بررسی جداگانه روی افزودن بزن:</p>'+unresolvedFinal.map(sym=>'<div class="candidate"><span>'+safeText(sym)+' · نیازمند تطبیق</span><button data-symbol="'+safeText(sym)+'">بررسی و افزودن</button></div>').join(''):'')+
+   (!candidates.length&&!unresolvedFinal.length?'<div class="hint">نام یا نماد قابل‌تشخیصی پیدا نشد. کیفیت تصویر را بررسی کن.</div>':'');
+  $('ocrstatus').textContent='پردازش تمام شد؛ '+(candidates.length+unresolvedFinal.length)+' نماد/ارز پیدا شد ('+candidates.length+' مورد با شناسه قطعی).';
  }catch(e){$('ocrstatus').textContent='خطا در OCR: '+(e.message||'خواندن تصویر ناموفق بود.');}
  finally{$('ocr').disabled=false}
 };
-$('candidates').onclick=e=>{let id=e.target.dataset.candidate;if(id&&!ids.includes(id)){ids.push(id);save();load();e.target.textContent='اضافه شد';e.target.disabled=true}};
+function safeText(v){return String(v).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}
+async function addCoinId(id,label,button){
+ if(!id)return;
+ if(ids.includes(id)){if(button){button.textContent='قبلاً اضافه شده';button.disabled=true}return}
+ ids.push(id);alarmSwitches[id]=false;save();
+ if(button){button.textContent='اضافه شد';button.disabled=true}
+ await load();
+}
+$('candidates').onclick=async e=>{
+ const b=e.target.closest('button');if(!b)return;
+ const id=b.dataset.candidate;
+ if(id){await addCoinId(id,b.dataset.label||id,b);return}
+ const sym=b.dataset.symbol;if(!sym)return;
+ b.disabled=true;b.textContent='در حال بررسی…';
+ try{
+  const result=await api('https://api.coingecko.com/api/v3/search?query='+encodeURIComponent(sym));
+  const matches=(result.coins||[]).filter(c=>String(c.symbol||'').toUpperCase()===sym);
+  if(matches.length===1){await addCoinId(matches[0].id,matches[0].name,b);return}
+  if(matches.length>1){
+   const choice=prompt('برای نماد '+sym+' چند ارز پیدا شد. نام دقیق ارز را از این فهرست انتخاب کن:\n'+matches.slice(0,12).map(c=>c.name+' — '+c.id).join('\n')+'\n\nشناسه دقیق را وارد کن:');
+   if(choice){const chosen=matches.find(c=>c.id===choice.trim()||c.name.toLowerCase()===choice.trim().toLowerCase());if(chosen){await addCoinId(chosen.id,chosen.name,b);return}}
+  }else alert('برای نماد '+sym+' ارز معتبری در CoinGecko پیدا نشد؛ اضافه نشد.');
+ }catch(err){alert('بررسی نماد انجام نشد: '+err.message)}
+ b.disabled=false;b.textContent='تلاش دوباره';
+};
 renderAlerts();load();setInterval(load,60000);window.addEventListener('resize',draw);
 </script></body></html>
