@@ -39,6 +39,29 @@ object MessageCrypto {
         return cipher.doFinal(decode(payload.ciphertext)).toString(Charsets.UTF_8)
     }
 
+    // RZ1 format matches the original web prototype.
+    fun encryptToCode(plainText: String, roomKey: String): String {
+        val rawKey = decode(roomKey.trim())
+        require(rawKey.size == 32) { "کلید مشترک معتبر نیست." }
+        val nonce = ByteArray(12).also(random::nextBytes)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(rawKey, "AES"), GCMParameterSpec(GCM_TAG_BITS, nonce))
+        val encrypted = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
+        return "RZ1.${encode(nonce)}.${encode(encrypted)}"
+    }
+
+    fun decryptFromCode(code: String, roomKey: String): String {
+        val rawKey = decode(roomKey.trim())
+        require(rawKey.size == 32) { "کلید مشترک معتبر نیست." }
+        val parts = code.trim().split(".")
+        require(parts.size == 3 && parts[0] == "RZ1") { "قالب کد رمز‌شده معتبر نیست." }
+        val nonce = decode(parts[1])
+        require(nonce.size == 12) { "کد رمز‌شده معتبر نیست." }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(rawKey, "AES"), GCMParameterSpec(GCM_TAG_BITS, nonce))
+        return cipher.doFinal(decode(parts[2])).toString(Charsets.UTF_8)
+    }
+
     fun newRoomKey(): String = ByteArray(32).also(random::nextBytes).let(::encode)
 
     private fun deriveKey(passphrase: String, salt: ByteArray): SecretKeySpec {
