@@ -26,7 +26,6 @@ import io.github.jan.supabase.realtime.broadcastFlow
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.realtime
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -43,8 +42,6 @@ private val supabase = createSupabaseClient(SUPABASE_URL, SUPABASE_KEY) {
     install(Auth)
     install(Realtime)
 }
-
-private data class VisibleMessage(val text: String, val sender: String, val expiresAt: Long)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -95,26 +92,14 @@ private fun RamznegaryApp() {
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var roomKey by remember { mutableStateOf("") }
-    var message by remember { mutableStateOf("") }
     var conversionInput by remember { mutableStateOf("") }
     var conversionOutput by remember { mutableStateOf("") }
     var conversionNotice by remember { mutableStateOf("") }
-    var seconds by remember { mutableIntStateOf(15) }
     var signedIn by remember { mutableStateOf(false) }
         var busy by remember { mutableStateOf(false) }
     var activeRoom by remember { mutableStateOf(false) }
-    var messages by remember { mutableStateOf(listOf<VisibleMessage>()) }
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var notice by remember { mutableStateOf("برای شروع، حساب کاربری بساز؛ سپس در برنامه کلید مشترک تولید و برای مخاطبت ارسال کن.") }
     var channel by remember { mutableStateOf<io.github.jan.supabase.realtime.RealtimeChannel?>(null) }
-
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(250)
-            now = System.currentTimeMillis()
-            messages = messages.filter { it.expiresAt > now }
-        }
-    }
 
     MaterialTheme(colorScheme = darkColorScheme(
         primary = Color(0xFF91A9FF),
@@ -170,132 +155,114 @@ private fun RamznegaryApp() {
                     ) { Text(if (busy) "در حال ورود..." else "ساخت حساب / ورود") }
                 } else {
                     Text("نوع گفتگو", color = Color.White)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = chatMode == "direct", onClick = { chatMode = "direct" }, label = { Text("دونفره") })
-                        FilterChip(selected = chatMode == "group", onClick = { chatMode = "group" }, label = { Text("گروهی") })
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = chatMode == "direct", onClick = { chatMode = "direct"; activeRoom = false }, label = { Text("دونفره") })
+                        FilterChip(selected = chatMode == "group", onClick = { chatMode = "group"; activeRoom = false }, label = { Text("چندنفره / گروهی") })
                     }
-                    Text(if (chatMode == "direct") "برای گفت‌وگوی دونفره، کلید را فقط با همان یک نفر به اشتراک بگذار." else "برای گفت‌وگوی گروهی، همین کلید را با اعضای گروه به اشتراک بگذار.", color = Color(0xFFB8C6E8), style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        if (chatMode == "direct") "این حالت را فقط با یک نفر استفاده کنید؛ هر دو باید دقیقاً یک کلید داشته باشید."
+                        else "این حالت را برای گروه انتخاب کنید؛ همه اعضا باید دقیقاً یک کلید مشترک وارد کنند.",
+                        color = Color(0xFFB8C6E8), style = MaterialTheme.typography.bodySmall
+                    )
+                    Button(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            roomKey = MessageCrypto.newRoomKey()
+                            savedRoomKey = roomKey
+                            RoomKeyVault.save(context, roomKey)
+                            activeRoom = false
+                            notice = "کلید مشترک ساخته شد و روی دستگاه ذخیره شد. آن را برای مخاطب یا اعضای گروه بفرست."
+                        }
+                    ) { Text("تولید کلید مشترک") }
                     OutlinedTextField(
-                        value = roomKey, onValueChange = { roomKey = it },
-                        label = { Text("کلید مشترک اتاق") },
+                        value = roomKey, onValueChange = { roomKey = it; activeRoom = false },
+                        label = { Text("کلید مشترک را اینجا وارد کنید") },
                         modifier = Modifier.fillMaxWidth(), singleLine = true
                     )
+                    Button(
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy && roomKey.isNotBlank(),
+                        onClick = {
+                            scope.launch {
+                                busy = true
+                                activeRoom = false
+                                try {
+                                    channel?.let { supabase.realtime.removeChannel(it) }
+                                    supabase.realtime.setAuth()
+                                    val keyForRoom = roomKey.trim()
+                                    val newChannel = supabase.realtime.channel(roomTopic(keyForRoom, chatMode)) { isPrivate = true }
+                                    channel = newChannel
+                                    launch {
+                                        newChannel.broadcastFlow<JsonObject>("manual_code").collect { payload ->
+                                            runCatching {
+                                                val code = payload["code"]!!.toString().trim('"')
+                                                val sender = payload["sender"]?.toString()?.trim('"') ?: "مخاطب"
+                                                withContext(Dispatchers.Main) {
+                                                    if (roomKey.trim() == keyForRoom) {
+                                                        conversionInput = code
+                                                        conversionNotice = "کد رمز‌شده از $sender دریافت شد؛ برای دیدن پیام، «تبدیل کد به پیام» را بزن."
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    withTimeout(20_000) {
+                                        supabase.realtime.connect()
+                                        newChannel.subscribe(blockUntilSubscribed = true)
+                                    }
+                                    activeRoom = true
+                                    notice = if (chatMode == "direct") "به اتاق دونفره متصل شدی. حالا متن را به کد تبدیل کن و برای طرف مقابل بفرست." else "به اتاق گروهی متصل شدی. اعضای گروه با همین کلید و همین حالت متصل شوند."
+                                } catch (e: Exception) {
+                                    channel?.let { runCatching { supabase.realtime.removeChannel(it) } }
+                                    channel = null
+                                    val detail = e.message?.takeIf { it.isNotBlank() } ?: e::class.simpleName ?: "خطای شبکه"
+                                    notice = if (e is kotlinx.coroutines.TimeoutCancellationException) {
+                                        "اتصال در ۲۰ ثانیه برقرار نشد. کلید و اینترنت را بررسی کن؛ می‌توانی همچنان کد را کپی کنی و دستی بفرستی."
+                                    } else "اتصال برقرار نشد: $detail"
+                                } finally { busy = false }
+                            }
+                        }
+                    ) { Text(if (busy) "در حال اتصال..." else if (activeRoom) "متصل شدی" else "اتصال") }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f), enabled = roomKey.isNotBlank(),
                             onClick = {
-                                roomKey = MessageCrypto.newRoomKey()
-                                savedRoomKey = roomKey
-                                RoomKeyVault.save(context, roomKey)
-                                notice = "کلید امن ساخته و در همین دستگاه ذخیره شد. حالا آن را کپی یا اشتراک‌گذاری کن."
+                                clipboard.setText(AnnotatedString(roomKey.trim()))
+                                notice = "کلید مشترک کپی شد؛ آن را برای مخاطب بفرست."
                             }
-                        ) { Text("ساخت کلید") }
+                        ) { Text("کپی کلید") }
                         OutlinedButton(
-                            modifier = Modifier.weight(1f),
-                            enabled = savedRoomKey.isNotBlank(),
+                            modifier = Modifier.weight(1f), enabled = savedRoomKey.isNotBlank(),
                             onClick = {
                                 roomKey = savedRoomKey
+                                activeRoom = false
                                 notice = "کلید ذخیره‌شده بازیابی شد."
                             }
                         ) { Text("بازیابی کلید") }
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            modifier = Modifier.weight(1f),
-                            enabled = roomKey.isNotBlank(),
-                            onClick = {
-                                savedRoomKey = roomKey
-                                RoomKeyVault.save(context, roomKey)
-                                notice = "کلید روی این دستگاه ذخیره شد."
-                            }
-                        ) { Text("ذخیره کلید") }
-                        OutlinedButton(
-                            modifier = Modifier.weight(1f),
-                            enabled = roomKey.isNotBlank(),
-                            onClick = {
-                                clipboard.setText(AnnotatedString(roomKey))
-                                notice = "کلید کپی شد؛ حالا آن را برای مخاطب موردنظر بفرست."
-                            }
-                        ) { Text("کپی کلید") }
-                    }
                     OutlinedButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = roomKey.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth(), enabled = roomKey.isNotBlank(),
                         onClick = {
                             val send = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
-                                putExtra(
-                                    Intent.EXTRA_TEXT,
-                                    "نوع گفتگو: ${if (chatMode == "direct") "دونفره" else "گروهی"}\nکلید گفت‌وگوی رمزنگاری‌شده: $roomKey\nدر برنامه رمزنگاری، همین نوع گفتگو را انتخاب و کلید را وارد کن."
-                                )
+                                putExtra(Intent.EXTRA_TEXT, "نوع گفتگو: ${if (chatMode == "direct") "دونفره" else "گروهی"}\nکلید مشترک: ${roomKey.trim()}\nدر برنامه همین نوع گفتگو را انتخاب و کلید را وارد کن.")
                             }
-                            context.startActivity(Intent.createChooser(send, "ارسال کلید"))
+                            context.startActivity(Intent.createChooser(send, "ارسال کلید مشترک"))
                         }
                     ) { Text("اشتراک‌گذاری کلید") }
-                    Button(
-                            enabled = !busy && roomKey.length >= 16,
-                            onClick = {
-                                scope.launch {
-                                    busy = true
-                                    try {
-                                        channel?.let { supabase.realtime.removeChannel(it) }
-                                        // Ensure the current authenticated session JWT is applied to private Realtime channels.
-                                        supabase.realtime.setAuth()
-                                        val newChannel = supabase.realtime.channel(roomTopic(roomKey, chatMode)) { isPrivate = true }
-                                        channel = newChannel
-                                        launch {
-                                            newChannel.broadcastFlow<JsonObject>("manual_code").collect { payload ->
-                                                runCatching {
-                                                    val code = payload["code"]!!.toString().trim('"')
-                                                    val sender = payload["sender"]?.toString()?.trim('"') ?: "مخاطب"
-                                                    withContext(Dispatchers.Main) {
-                                                        conversionInput = code
-                                                        conversionNotice = "کد رمز‌شده از $sender دریافت شد؛ برای خواندن، «تبدیل کد به پیام» را بزن."
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        launch {
-                                            newChannel.broadcastFlow<JsonObject>("message").collect { payload ->
-                                                runCatching {
-                                                    val cipher = EncryptedPayload(
-                                                        payload["ciphertext"]!!.toString().trim('"'),
-                                                        payload["salt"]!!.toString().trim('"'),
-                                                        payload["nonce"]!!.toString().trim('"')
-                                                    )
-                                                    val plain = MessageCrypto.decrypt(cipher, roomKey)
-                                                    val ttl = payload["ttl"]!!.toString().toInt()
-                                                    val sender = payload["sender"]!!.toString().trim('"')
-                                                    withContext(Dispatchers.Main) {
-                                                        messages = messages + VisibleMessage(plain, sender, System.currentTimeMillis() + ttl * 1000L)
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        withTimeout(20_000) {
-                                            // Open the Realtime WebSocket explicitly before joining the private room.
-                                            supabase.realtime.connect()
-                                            newChannel.subscribe(blockUntilSubscribed = true)
-                                        }
-                                        activeRoom = true
-                                        notice = if (chatMode == "direct") "اتاق دونفره فعال شد؛ منتظر ورود نفر دوم هستی. کلید را فقط برای همان شخص بفرست." else "اتاق گروهی فعال شد؛ منتظر ورود اعضای دیگر هستی. کلید را برای اعضای گروه بفرست."
-                                    } catch (e: Exception) {
-                                        activeRoom = false
-                                        channel?.let { runCatching { supabase.realtime.removeChannel(it) } }
-                                        channel = null
-                                        val detail = e.message?.takeIf { it.isNotBlank() } ?: e::class.simpleName ?: "خطای شبکه"
-                                        notice = if (e is kotlinx.coroutines.TimeoutCancellationException) {
-                                            "اتصال بیش از ۲۰ ثانیه طول کشید. اینترنت، وضعیت Realtime و مجوز کانال خصوصی Supabase را بررسی کن."
-                                        } else "اتصال به اتاق ناموفق بود: $detail"
-                                    } finally { busy = false }
-                                }
-                            }
-                        ) { Text(if (busy) "اتصال..." else "اتصال") }
+                    OutlinedButton(
+                        modifier = Modifier.fillMaxWidth(), enabled = roomKey.isNotBlank(),
+                        onClick = {
+                            savedRoomKey = roomKey.trim()
+                            RoomKeyVault.save(context, savedRoomKey)
+                            notice = "کلید مشترک روی این دستگاه ذخیره شد."
+                        }
+                    ) { Text("ذخیره کلید") }
 
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("تبدیل پیام به کد / تبدیل کد به پیام", style = MaterialTheme.typography.titleMedium, color = Color.White)
-                            Text("برای ارسال، متن را بنویس و به کد تبدیل کن؛ سپس کد را برای مخاطب متصل بفرست. برای دریافت، کد دریافتی را در کادر بگذار و رمزگشایی کن.", color = Color(0xFFB8C6E8), style = MaterialTheme.typography.bodySmall)
+                            Text("برای ارسال، متن را بنویس و «تبدیل پیام به کد» را بزن؛ خروجی را کپی و برای طرف مقابل بفرست. برای دریافت، کد را در کادر بالا وارد کن و «تبدیل کد به پیام» را بزن.", color = Color(0xFFB8C6E8), style = MaterialTheme.typography.bodySmall)
                             OutlinedTextField(value = conversionInput, onValueChange = { conversionInput = it }, label = { Text("متن پیام یا کد رمز‌شده RZ1") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(modifier = Modifier.weight(1f), enabled = roomKey.isNotBlank() && conversionInput.isNotBlank(), onClick = {
@@ -309,67 +276,18 @@ private fun RamznegaryApp() {
                             OutlinedTextField(value = conversionOutput, onValueChange = { conversionOutput = it }, modifier = Modifier.fillMaxWidth(), minLines = 3, readOnly = true)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(modifier = Modifier.weight(1f), enabled = conversionOutput.isNotBlank(), onClick = { clipboard.setText(AnnotatedString(conversionOutput)); conversionNotice = "خروجی کپی شد." }) { Text("کپی خروجی") }
-                                Button(modifier = Modifier.weight(1f), enabled = activeRoom && conversionOutput.startsWith("RZ1."), onClick = {
-                                    scope.launch {
-                                        runCatching {
-                                            val payload = JsonObject(mapOf("code" to JsonPrimitive(conversionOutput), "sender" to JsonPrimitive(username)))
-                                            channel!!.broadcast(event = "manual_code", message = payload)
-                                        }.onSuccess { conversionNotice = "کد رمز‌شده برای مخاطب متصل ارسال شد." }.onFailure { conversionNotice = "ارسال کد ناموفق بود: ${it.message ?: "خطای نامشخص"}" }
-                                    }
-                                }) { Text("ارسال کد به مخاطب") }
                             }
                             Text(conversionNotice, color = Color(0xFFB8C6E8), style = MaterialTheme.typography.bodySmall)
                         }
                     }
 
                     if (activeRoom) {
-                        Text("زمان حذف پیام: $seconds ثانیه", color = Color.White)
-                        Slider(value = seconds.toFloat(), onValueChange = { seconds = it.toInt().coerceIn(1, 60) }, valueRange = 1f..60f, steps = 58)
-                        OutlinedTextField(
-                            value = message, onValueChange = { message = it },
-                            label = { Text("پیام") }, modifier = Modifier.fillMaxWidth(), minLines = 2
-                        )
-                        Button(
-                            enabled = message.isNotBlank() && channel != null,
-                            onClick = {
-                                scope.launch {
-                                    try {
-                                        val encrypted = MessageCrypto.encrypt(message, roomKey)
-                                        val payload = JsonObject(mapOf(
-                                            "ciphertext" to JsonPrimitive(encrypted.ciphertext),
-                                            "salt" to JsonPrimitive(encrypted.salt),
-                                            "nonce" to JsonPrimitive(encrypted.nonce),
-                                            "sender" to JsonPrimitive(username),
-                                            "ttl" to JsonPrimitive(seconds)
-                                        ))
-                                        channel!!.broadcast(event = "message", message = payload)
-                                        messages = messages + VisibleMessage(message, username, System.currentTimeMillis() + seconds * 1000L)
-                                        message = ""
-                                        notice = "پیام رمزگذاری‌شده ارسال شد."
-                                    } catch (e: Exception) {
-                                        notice = "ارسال پیام ناموفق بود: ${e.message ?: "خطای نامشخص"}"
-                                    }
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("ارسال رمزگذاری‌شده") }
-                    }
-
-                    messages.forEach { item ->
-                        val remaining = ((item.expiresAt - now + 999) / 1000).coerceAtLeast(0)
-                        Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(item.text, color = Color.White)
-                                Text("${item.sender} • حذف در $remaining ثانیه", color = Color(0xFFB8C6E8))
-                            }
-                        }
                     }
                     TextButton(onClick = {
                         scope.launch {
                             runCatching { channel?.let { supabase.realtime.removeChannel(it) } }
                             channel = null
                             activeRoom = false
-                            messages = emptyList()
                             roomKey = ""
                             supabase.auth.signOut()
                             signedIn = false
@@ -380,10 +298,7 @@ private fun RamznegaryApp() {
 
                 HorizontalDivider(color = Color(0xFF34415F))
                 Text(notice, color = Color(0xFFB8C6E8))
-                Text(
-                    "پیام‌ها فقط به‌صورت Broadcast موقت ارسال می‌شوند و در جدول پیام ذخیره نمی‌شوند. حذف زمان‌دار از رابط برنامه است؛ گیرنده می‌تواند پیش از حذف، محتوا را ثبت کند. رمزنگاری و ارتباط هنوز نیازمند آزمون امنیتی مستقل‌اند.",
-                    color = Color(0xFFFFC58A), style = MaterialTheme.typography.bodySmall
-                )
+                Text("کدها با رمزنگاری AES-GCM و کلید مشترک ساخته می‌شوند. کپی و ارسال دستی کد مستقل از اتصال زنده است؛ دکمه اتصال برای حضور در اتاق مشترک استفاده می‌شود. اتصال و امنیت باید روی دو دستگاه واقعی آزمایش شوند.", color = Color(0xFFFFC58A), style = MaterialTheme.typography.bodySmall)
             }
         }
     }
