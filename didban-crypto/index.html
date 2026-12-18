@@ -31,7 +31,7 @@ button,input,select{font:inherit}button{border:1px solid var(--line);background:
 <div class="layout"><section class="panel"><div class="head"><h2 id="charttitle">روند هفت‌روزه</h2><span class="hint">USD</span></div><div class="chartbox"><canvas id="chart"></canvas></div><div class="hint" id="indicator">—</div></section>
 <section class="panel"><h2 style="font-size:15px;margin:0 0 10px">آلارم‌های ثبت‌شده</h2><div class="formrow"><input id="alertprice" type="number" min="0" step="any" placeholder="قیمت هدف USD" style="flex:1;width:120px"><select id="direction"><option value="above">بالاتر از قیمت</option><option value="below">پایین‌تر از قیمت</option></select><button id="setalert">ثبت آلارم</button></div><p class="hint">می‌توانی برای هر ارز چند آلارم جداگانه تنظیم کنی. بررسی آلارم فقط هنگام باز بودن صفحه انجام می‌شود.</p><div class="alerts" id="alerts"></div></section></div>
 </section>
-<div class="foot">داده قیمت و نمودار از API عمومی CoinGecko دریافت می‌شود و ممکن است با محدودیت درخواست روبه‌رو شود. OCR برای تشخیص متن است و ممکن است نمادهای مشابه را اشتباه تشخیص دهد؛ پیش از افزودن، نتیجه را تأیید کن. برچسب‌های «بررسی فرصت خرید/فروش» فقط غربال‌گری آموزشی بر اساس تغییرات ۲۴ ساعته و ۷ روزه‌اند، توصیه خریدوفروش نیستند و باید پیش از هر تصمیم شاخص‌های بیشتری بررسی شوند. هشدارها فقط در زمان باز بودن این صفحه بررسی می‌شوند. تنظیمات در حافظه همین مرورگر ذخیره می‌شود.</div>
+<div class="foot">داده قیمت و نمودار از API عمومی CoinGecko دریافت می‌شود و ممکن است با محدودیت درخواست روبه‌رو شود. OCR برای تشخیص متن است و ممکن است نمادهای مشابه را اشتباه تشخیص دهد؛ پیش از افزودن، نتیجه را تأیید کن. برچسب‌های روند مثبت/منفی/خنثی فقط توصیف آموزشی تغییرات قیمت‌اند؛ سیگنال یا توصیه خریدوفروش نیستند. هشدارها فقط در زمان باز بودن این صفحه بررسی می‌شوند. تنظیمات در حافظه همین مرورگر ذخیره می‌شود.</div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
@@ -55,8 +55,24 @@ async function load(){
   const got=new Set(data.map(c=>c.id));
   ids.filter(id=>!got.has(id)).forEach(id=>{if(!data.some(c=>c.id===id))data.push({id,name:id,symbol:id,image:'',current_price:null,price_change_percentage_24h:null,price_change_percentage_7d:null,_unavailable:true})});
   data.sort((a,b)=>ids.indexOf(a.id)-ids.indexOf(b.id));
-  data.filter(c=>c.current_price!=null).forEach(c=>prices[c.id]=c.current_price);
  }else{marketError=jobs[0].reason?.message||'خطای دریافت قیمت';data=ids.map(id=>({id,name:id,symbol:id,image:'',current_price:null,price_change_percentage_24h:null,price_change_percentage_7d:null,_unavailable:true}));}
+ // Fallback: batch current prices and 24h changes if markets is rate-limited or incomplete.
+ if(ids.length && (marketError || data.some(c=>c.current_price==null))){
+  try{
+   const fallback=await api('https://api.coingecko.com/api/v3/simple/price?ids='+encodeURIComponent(ids.join(','))+'&vs_currencies=usd&include_24hr_change=true');
+   data=data.map(c=>{
+    const q=fallback[c.id]||{};
+    const price=c.current_price??q.usd??null;
+    const change=c.price_change_percentage_24h??q.usd_24h_change??null;
+    if(price!=null)prices[c.id]=price;
+    return {...c,current_price:price,price_change_percentage_24h:change,_unavailable:price==null,_fallback:!!q.usd};
+   });
+   marketError=data.some(c=>c.current_price==null)?'بعض ارزها در منبع قیمت پیدا نشدند':null;
+  }catch(e){
+   marketError=(marketError||e.message||'خطای دریافت قیمت')+'؛ منبع جایگزین هم پاسخ نداد';
+  }
+ }
+ data.filter(c=>c.current_price!=null).forEach(c=>prices[c.id]=c.current_price);
  if(jobs[1].status==='fulfilled'){
   const g=jobs[1].value;$('mcap').textContent=money(g.data.total_market_cap.usd);$('volume').textContent=money(g.data.total_volume.usd);
  }else globalError=jobs[1].reason?.message||'خطای دریافت آمار بازار';
@@ -69,7 +85,16 @@ async function load(){
  else state('داده بازار به‌روز است','ok');
  render();checkAlerts();$('refresh').disabled=false;
 }
-function classify(c){let d=c.price_change_percentage_24h,w=c.price_change_percentage_7d;if(d==null||w==null)return ['داده ناکافی','yellow'];if(Math.abs(d)>=12||Math.abs(w)>=25)return ['زیر نظر؛ نوسان زیاد','yellow'];if(d>0&&w>2)return ['بررسی فرصت خرید','green'];if(d<0&&w< -2)return ['بررسی فرصت فروش','red'];return ['زیر نظر','blue']}
+function classify(c){
+ let d=c.price_change_percentage_24h,w=c.price_change_percentage_7d;
+ if(c.current_price==null||d==null)return ['داده ناکافی','yellow'];
+ if(Math.abs(d)>=12||(w!=null&&Math.abs(w)>=25))return ['زیر نظر؛ نوسان زیاد','yellow'];
+ if(w!=null&&d>=2&&w>2)return ['روند مثبت؛ نیازمند بررسی','green'];
+ if(w!=null&&d<=-2&&w< -2)return ['روند منفی؛ نیازمند بررسی','red'];
+ if(w==null&&d>=2)return ['مثبت کوتاه‌مدت؛ بررسی بیشتر','green'];
+ if(w==null&&d<=-2)return ['منفی کوتاه‌مدت؛ بررسی بیشتر','red'];
+ return ['خنثی / زیر نظر','blue'];
+}
 function render(){
  let term=$('search').value.trim().toLowerCase(),filtered=data.filter(c=>(c.name||'').toLowerCase().includes(term)||(c.symbol||'').toLowerCase().includes(term)||c.id.toLowerCase().includes(term));
  $('rows').innerHTML=filtered.map(c=>{
