@@ -281,8 +281,6 @@ private fun RamznegaryApp() {
                         }
                     }
 
-                    if (activeRoom) {
-                    }
                     TextButton(onClick = {
                         scope.launch {
                             runCatching { channel?.let { supabase.realtime.removeChannel(it) } }
