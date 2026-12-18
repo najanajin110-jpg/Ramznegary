@@ -33,6 +33,7 @@ button,input,select{font:inherit}button{border:1px solid var(--line);background:
 </section>
 <div class="foot">داده قیمت و نمودار از API عمومی CoinGecko دریافت می‌شود و ممکن است با محدودیت درخواست روبه‌رو شود. OCR برای تشخیص متن است و ممکن است نمادهای مشابه را اشتباه تشخیص دهد؛ پیش از افزودن، نتیجه را تأیید کن. برچسب‌های «بررسی فرصت خرید/فروش» فقط غربال‌گری آموزشی بر اساس تغییرات ۲۴ ساعته و ۷ روزه‌اند، توصیه خریدوفروش نیستند و باید پیش از هر تصمیم شاخص‌های بیشتری بررسی شوند. هشدارها فقط در زمان باز بودن این صفحه بررسی می‌شوند. تنظیمات در حافظه همین مرورگر ذخیره می‌شود.</div>
 </main>
+<script src="https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script>
 const $=id=>document.getElementById(id),fmt=n=>n==null?'—':new Intl.NumberFormat('en-US',{maximumFractionDigits:n<1?6:2}).format(n),money=n=>n==null?'—':'$'+fmt(n),saved=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
@@ -101,16 +102,26 @@ $('setalert').onclick=async()=>{let p=Number($('alertprice').value),id=$('select
 $('alerts').onclick=e=>{let i=e.target.dataset.alert;if(i!==undefined){alerts.splice(Number(i),1);save();renderAlerts();render()}};
 $('images').onchange=()=>{$('preview').innerHTML='';[...$('images').files].forEach(f=>{let im=document.createElement('img');im.src=URL.createObjectURL(f);$('preview').append(im)});$('ocrstatus').textContent=$('images').files.length+' تصویر انتخاب شد.'};
 async function imageToDataURL(file){
- if(!file.type.startsWith('image/')) throw Error('فایل انتخاب‌شده تصویر نیست.');
- let bitmap;
- try{bitmap=await createImageBitmap(file)}catch(e){
-  const url=URL.createObjectURL(file);
-  try{bitmap=await new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(Error('مرورگر نتوانست تصویر را باز کند؛ فرمت فایل را به JPG یا PNG تبدیل کن.'));im.src=url})}
+ const name=(file.name||'').toLowerCase(),type=(file.type||'').toLowerCase();
+ const isHeic=/\\.(heic|heif)$/.test(name)||/image\\/(heic|heif)/.test(type);
+ let source=file;
+ if(isHeic){
+  if(typeof heic2any!=='function')throw Error('پشتیبانی HEIC بارگذاری نشد؛ اتصال اینترنت را بررسی کن یا عکس را JPG کن.');
+  source=await heic2any({blob:file,toType:'image/jpeg',quality:.92});
+  if(Array.isArray(source))source=source[0];
+ }
+ let bitmap=null;
+ try{bitmap=await createImageBitmap(source)}catch(e){
+  const url=URL.createObjectURL(source);
+  try{bitmap=await new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(Error('فرمت یا محتوای این فایل تصویری توسط مرورگر قابل رمزگشایی نیست. لطفاً از نسخه JPG یا PNG استفاده کن.'));im.src=url})}
   finally{URL.revokeObjectURL(url)}
  }
- const max=2600,scale=Math.min(1,max/Math.max(bitmap.width,bitmap.height));
- const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
- const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+ const width=bitmap.width,height=bitmap.height;
+ if(!width||!height)throw Error('ابعاد تصویر معتبر نیست.');
+ const max=2600,scale=Math.min(1,max/Math.max(width,height));
+ const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(width*scale));canvas.height=Math.max(1,Math.round(height*scale));
+ const ctx=canvas.getContext('2d');if(!ctx)throw Error('مرورگر امکان پردازش تصویر را فراهم نکرد.');
+ ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
  if(bitmap.close)bitmap.close();
  return canvas.toDataURL('image/png');
 }
