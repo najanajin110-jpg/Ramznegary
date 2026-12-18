@@ -192,31 +192,58 @@ private fun RamznegaryApp() {
                         label = { Text("کلید مشترک اتاق") },
                         modifier = Modifier.fillMaxWidth(), singleLine = true
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = {
-                            roomKey = MessageCrypto.newRoomKey()
-                            savedRoomKey = roomKey
-                            RoomKeyVault.save(context, roomKey)
-                            notice = "کلید امن ساخته و در همین دستگاه ذخیره شد."
-                        }) { Text("ساخت کلید") }
-                        OutlinedButton(enabled = savedRoomKey.isNotBlank(), onClick = {
-                            roomKey = savedRoomKey
-                            notice = "کلید ذخیره‌شده بازیابی شد."
-                        }) { Text("بازیابی کلید") }
-                        OutlinedButton(enabled = roomKey.isNotBlank(), onClick = {
-                            savedRoomKey = roomKey
-                            RoomKeyVault.save(context, roomKey)
-                            notice = "کلید روی این دستگاه ذخیره شد."
-                        }) { Text("ذخیره کلید") }
-                        OutlinedButton(enabled = roomKey.isNotBlank(), onClick = {
-                            clipboard.setText(AnnotatedString(roomKey))
-                            notice = "کلید کپی شد؛ آن را برای مخاطب موردنظر بفرست."
-                        }) { Text("کپی کلید") }
-                        OutlinedButton(enabled = roomKey.isNotBlank(), onClick = {
-                            val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "نوع گفتگو: ${if (chatMode == "direct") "دونفره" else "گروهی"}\nکلید گفت‌وگوی رمزنگاری‌شده: $roomKey\nدر برنامه رمزنگاری، همین نوع گفتگو را انتخاب و کلید را وارد کن.") }
-                            context.startActivity(Intent.createChooser(send, "ارسال کلید"))
-                        }) { Text("اشتراک‌گذاری") }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                roomKey = MessageCrypto.newRoomKey()
+                                savedRoomKey = roomKey
+                                RoomKeyVault.save(context, roomKey)
+                                notice = "کلید امن ساخته و در همین دستگاه ذخیره شد. حالا آن را کپی یا اشتراک‌گذاری کن."
+                            }
+                        ) { Text("ساخت کلید") }
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f),
+                            enabled = savedRoomKey.isNotBlank(),
+                            onClick = {
+                                roomKey = savedRoomKey
+                                notice = "کلید ذخیره‌شده بازیابی شد."
+                            }
+                        ) { Text("بازیابی کلید") }
                     }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f),
+                            enabled = roomKey.isNotBlank(),
+                            onClick = {
+                                savedRoomKey = roomKey
+                                RoomKeyVault.save(context, roomKey)
+                                notice = "کلید روی این دستگاه ذخیره شد."
+                            }
+                        ) { Text("ذخیره کلید") }
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f),
+                            enabled = roomKey.isNotBlank(),
+                            onClick = {
+                                clipboard.setText(AnnotatedString(roomKey))
+                                notice = "کلید کپی شد؛ حالا آن را برای مخاطب موردنظر بفرست."
+                            }
+                        ) { Text("کپی کلید") }
+                    }
+                    OutlinedButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = roomKey.isNotBlank(),
+                        onClick = {
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(
+                                    Intent.EXTRA_TEXT,
+                                    "نوع گفتگو: ${if (chatMode == "direct") "دونفره" else "گروهی"}\nکلید گفت‌وگوی رمزنگاری‌شده: $roomKey\nدر برنامه رمزنگاری، همین نوع گفتگو را انتخاب و کلید را وارد کن."
+                                )
+                            }
+                            context.startActivity(Intent.createChooser(send, "ارسال کلید"))
+                        }
+                    ) { Text("اشتراک‌گذاری کلید") }
                     Button(
                             enabled = !busy && roomKey.length >= 16,
                             onClick = {
@@ -246,10 +273,12 @@ private fun RamznegaryApp() {
                                             }
                                         }
                                         withTimeout(20_000) {
+                                            // Open the Realtime WebSocket explicitly before joining the private room.
+                                            supabase.realtime.connect()
                                             newChannel.subscribe(blockUntilSubscribed = true)
                                         }
                                         activeRoom = true
-                                        notice = if (chatMode == "direct") "به گفت‌وگوی دونفره وصل شدی. فقط کلید را با مخاطب موردنظر به اشتراک بگذار." else "به گفت‌وگوی گروهی وصل شدی. اعضای دارای کلید می‌توانند وارد شوند."
+                                        notice = if (chatMode == "direct") "اتاق دونفره فعال شد؛ منتظر ورود نفر دوم هستی. کلید را فقط برای همان شخص بفرست." else "اتاق گروهی فعال شد؛ منتظر ورود اعضای دیگر هستی. کلید را برای اعضای گروه بفرست."
                                     } catch (e: Exception) {
                                         activeRoom = false
                                         channel?.let { runCatching { supabase.realtime.removeChannel(it) } }
