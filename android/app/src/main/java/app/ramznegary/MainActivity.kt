@@ -96,6 +96,9 @@ private fun RamznegaryApp() {
     var password by remember { mutableStateOf("") }
     var roomKey by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
+    var conversionInput by remember { mutableStateOf("") }
+    var conversionOutput by remember { mutableStateOf("") }
+    var conversionNotice by remember { mutableStateOf("") }
     var seconds by remember { mutableIntStateOf(15) }
     var signedIn by remember { mutableStateOf(false) }
         var busy by remember { mutableStateOf(false) }
@@ -241,6 +244,18 @@ private fun RamznegaryApp() {
                                         val newChannel = supabase.realtime.channel(roomTopic(roomKey, chatMode)) { isPrivate = true }
                                         channel = newChannel
                                         launch {
+                                            newChannel.broadcastFlow<JsonObject>("manual_code").collect { payload ->
+                                                runCatching {
+                                                    val code = payload["code"]!!.toString().trim('"')
+                                                    val sender = payload["sender"]?.toString()?.trim('"') ?: "مخاطب"
+                                                    withContext(Dispatchers.Main) {
+                                                        conversionInput = code
+                                                        conversionNotice = "کد رمز‌شده از $sender دریافت شد؛ برای خواندن، «تبدیل کد به پیام» را بزن."
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        launch {
                                             newChannel.broadcastFlow<JsonObject>("message").collect { payload ->
                                                 runCatching {
                                                     val cipher = EncryptedPayload(
@@ -276,6 +291,36 @@ private fun RamznegaryApp() {
                                 }
                             }
                         ) { Text(if (busy) "اتصال..." else "اتصال") }
+
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("تبدیل پیام به کد / تبدیل کد به پیام", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                            Text("برای ارسال، متن را بنویس و به کد تبدیل کن؛ سپس کد را برای مخاطب متصل بفرست. برای دریافت، کد دریافتی را در کادر بگذار و رمزگشایی کن.", color = Color(0xFFB8C6E8), style = MaterialTheme.typography.bodySmall)
+                            OutlinedTextField(value = conversionInput, onValueChange = { conversionInput = it }, label = { Text("متن پیام یا کد رمز‌شده RZ1") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(modifier = Modifier.weight(1f), enabled = roomKey.isNotBlank() && conversionInput.isNotBlank(), onClick = {
+                                    runCatching { MessageCrypto.encryptToCode(conversionInput, roomKey) }.onSuccess { conversionOutput = it; conversionNotice = "پیام به کد رمز‌شده تبدیل شد." }.onFailure { conversionNotice = it.message ?: "تبدیل پیام ناموفق بود." }
+                                }) { Text("تبدیل پیام به کد") }
+                                OutlinedButton(modifier = Modifier.weight(1f), enabled = roomKey.isNotBlank() && conversionInput.isNotBlank(), onClick = {
+                                    runCatching { MessageCrypto.decryptFromCode(conversionInput.trim(), roomKey) }.onSuccess { conversionOutput = it; conversionNotice = "کد با موفقیت به پیام تبدیل شد." }.onFailure { conversionNotice = "رمزگشایی نشد؛ کد و کلید را بررسی کن." }
+                                }) { Text("تبدیل کد به پیام") }
+                            }
+                            Text("خروجی", color = Color.White)
+                            OutlinedTextField(value = conversionOutput, onValueChange = { conversionOutput = it }, modifier = Modifier.fillMaxWidth(), minLines = 3, readOnly = true)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(modifier = Modifier.weight(1f), enabled = conversionOutput.isNotBlank(), onClick = { clipboard.setText(AnnotatedString(conversionOutput)); conversionNotice = "خروجی کپی شد." }) { Text("کپی خروجی") }
+                                Button(modifier = Modifier.weight(1f), enabled = activeRoom && conversionOutput.startsWith("RZ1."), onClick = {
+                                    scope.launch {
+                                        runCatching {
+                                            val payload = JsonObject(mapOf("code" to JsonPrimitive(conversionOutput), "sender" to JsonPrimitive(username)))
+                                            channel!!.broadcast(event = "manual_code", message = payload)
+                                        }.onSuccess { conversionNotice = "کد رمز‌شده برای مخاطب متصل ارسال شد." }.onFailure { conversionNotice = "ارسال کد ناموفق بود: ${it.message ?: "خطای نامشخص"}" }
+                                    }
+                                }) { Text("ارسال کد به مخاطب") }
+                            }
+                            Text(conversionNotice, color = Color(0xFFB8C6E8), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
 
                     if (activeRoom) {
                         Text("زمان حذف پیام: $seconds ثانیه", color = Color.White)
