@@ -28,10 +28,11 @@ button,input,select{font:inherit}button{border:1px solid var(--line);background:
 </section>
 <section class="section">
 <div class="head"><h2>۳) نمودار و شاخص‌های آموزشی</h2><select id="selected"></select></div>
-<div class="layout"><section class="panel"><div class="head"><h2 id="charttitle">روند هفت‌روزه</h2><span class="hint">USD</span></div><div class="chartbox"><canvas id="chart"></canvas></div><div class="hint" id="indicator">—</div><div id="technical" class="foot" style="margin-top:12px">برای دریافت ارزیابی چندشاخصی، یک ارز را انتخاب کن.</div></section>
+<div class="layout"><section class="panel"><div class="head"><h2 id="charttitle">روند هفت‌روزه</h2><span class="hint">USD</span></div><div class="chartbox"><canvas id="chart"></canvas></div><div class="hint" id="indicator">—</div><div id="technical" class="foot" style="margin-top:12px">برای دریافت ارزیابی چندشاخصی، یک ارز را انتخاب کن.</div>
+<div id="flowanalysis" class="foot" style="margin-top:10px">برای بررسی جریان خریدوفروش و دفتر سفارشات، یک ارز را انتخاب کن.</div></section>
 <section class="panel"><h2 style="font-size:15px;margin:0 0 10px">آلارم‌های ثبت‌شده</h2><div class="formrow"><input id="alertprice" type="number" min="0" step="any" placeholder="قیمت هدف USD" style="flex:1;width:120px"><select id="direction"><option value="above">بالاتر از قیمت</option><option value="below">پایین‌تر از قیمت</option></select><button id="setalert">ثبت آلارم</button></div><p class="hint">می‌توانی برای هر ارز چند آلارم جداگانه تنظیم کنی. بررسی آلارم فقط هنگام باز بودن صفحه انجام می‌شود.</p><div class="alerts" id="alerts"></div></section></div>
 </section>
-<div class="foot">داده قیمت و نمودار از API عمومی CoinGecko دریافت می‌شود و ممکن است با محدودیت درخواست روبه‌رو شود. OCR برای تشخیص متن است و ممکن است نمادهای مشابه را اشتباه تشخیص دهد؛ پیش از افزودن، نتیجه را تأیید کن. ارزیابی چندشاخصی شامل EMA20/50، RSI، MACD و حجم نسبی است؛ امتیاز آن آموزشی و مبتنی بر داده تاریخی است و سیگنال یا توصیه خریدوفروش نیست. هشدارها فقط در زمان باز بودن این صفحه بررسی می‌شوند. تنظیمات در حافظه همین مرورگر ذخیره می‌شود.</div>
+<div class="foot">داده قیمت و نمودار از API عمومی CoinGecko دریافت می‌شود و ممکن است با محدودیت درخواست روبه‌رو شود. OCR برای تشخیص متن است و ممکن است نمادهای مشابه را اشتباه تشخیص دهد؛ پیش از افزودن، نتیجه را تأیید کن. ارزیابی شامل شاخص‌های تاریخی CoinGecko و تحلیل جریان معاملات، نسبت خریدار به فروشنده و عمق دفتر سفارشات Binance است؛ داده‌های Binance برای جفت‌ارزهای اسپات USDT و در صورت دسترسی نمایش داده می‌شوند. امتیازها آموزشی‌اند و سیگنال قطعی یا تضمین سود نیستند. هشدارها فقط در زمان باز بودن این صفحه بررسی می‌شوند. تنظیمات در حافظه همین مرورگر ذخیره می‌شود.</div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
@@ -108,7 +109,60 @@ function render(){
 function ema(a,p){if(a.length<p)return null;const k=2/(p+1);let v=a.slice(0,p).reduce((x,y)=>x+y,0)/p;for(let i=p;i<a.length;i++)v=a[i]*k+v*(1-k);return v}
 function rsi(a,p=14){if(a.length<=p)return null;let g=0,l=0;for(let i=1;i<=p;i++){const d=a[i]-a[i-1];if(d>0)g+=d;else l-=d}let ag=g/p,al=l/p;for(let i=p+1;i<a.length;i++){const d=a[i]-a[i-1];ag=(ag*(p-1)+Math.max(d,0))/p;al=(al*(p-1)+Math.max(-d,0))/p}return al===0?100:100-100/(1+ag/al)}
 function technicalRead(h){const v=(h.prices||[]).map(x=>+x[1]).filter(Number.isFinite),vol=(h.total_volumes||[]).map(x=>+x[1]).filter(Number.isFinite);if(v.length<55)return null;const e20=ema(v,20),e50=ema(v,50),macd=ema(v,12)-ema(v,26),r=rsi(v),a=vol.slice(-24),b=vol.slice(-48,-24),vr=b.length&&b.reduce((x,y)=>x+y,0)>0?(a.reduce((x,y)=>x+y,0)/a.length)/(b.reduce((x,y)=>x+y,0)/b.length):null;let score=0,parts=[];const add=(name,val,ok,pts)=>{score+=ok?pts:0;parts.push([name,val,ok])};add('EMA20 / EMA50',e20>e50?'صعودی':'نزولی',e20>e50,25);add('قیمت نسبت به EMA20',v.at(-1)>e20?'بالاتر':'پایین‌تر',v.at(-1)>e20,20);add('MACD',macd>0?'مثبت':'منفی',macd>0,20);add('RSI (14)',r.toFixed(1),r>=50&&r<=68,15);add('حجم نسبی',vr==null?'ناموجود':vr.toFixed(2)+'×',vr!=null&&vr>=1.15,20);return {score,parts,r,e20,e50,vr,label:score>=80?'هم‌راستایی صعودی قوی':score>=60?'تمایل صعودی؛ تأیید ناقص':score>=40?'وضعیت ترکیبی؛ زیر نظر':'تمایل نزولی / ضعف روند'}}
-async function draw(){let id=$('selected').value;if(!id){$('charttitle').textContent='ارزی انتخاب نشده';$('indicator').textContent='ابتدا یک ارز اضافه کن.';return}let c=data.find(x=>x.id===id);$('charttitle').textContent='روند '+(c?.name||id);let cv=$('chart'),ctx=cv.getContext('2d'),w=cv.clientWidth,h=cv.clientHeight,dpr=devicePixelRatio||1;cv.width=w*dpr;cv.height=h*dpr;ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h);try{let hist=await api('https://api.coingecko.com/api/v3/coins/'+id+'/market_chart?vs_currency=usd&days=7');history[id]=hist;let v=hist.prices.map(p=>p[1]),min=Math.min(...v),max=Math.max(...v),range=max-min||1;ctx.strokeStyle='#2b3d57';for(let i=1;i<4;i++){ctx.beginPath();ctx.moveTo(0,h*i/4);ctx.lineTo(w,h*i/4);ctx.stroke()}ctx.beginPath();v.forEach((p,i)=>{let x=i/(v.length-1)*w,y=h-10-(p-min)/range*(h-24);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.strokeStyle=v.at(-1)>=v[0]?'#43d6a3':'#ff7784';ctx.lineWidth=2.5;ctx.stroke();let avg=v.slice(-20).reduce((a,b)=>a+b,0)/Math.min(v.length,20);$('indicator').textContent='قیمت: '+money(c?.current_price)+' · میانگین ۲۰ داده اخیر: '+money(avg)+' · کمینه/بیشینه هفته: '+money(min)+' / '+money(max);const t=technicalRead(hist);$('technical').innerHTML=t?'<b>ارزیابی چندشاخصی: '+t.score+' از ۱۰۰ — '+t.label+'</b><div style="margin-top:7px">'+t.parts.map(p=>'<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid var(--line)"><span>'+p[0]+'</span><b class="'+(p[2]?'up':'down')+'">'+p[1]+'</b></div>').join('')+'</div><div style="margin-top:8px">RSI: '+t.r.toFixed(1)+' · EMA20: '+money(t.e20)+' · EMA50: '+money(t.e50)+' · حجم نسبی: '+(t.vr==null?'—':t.vr.toFixed(2)+'×')+'</div><div style="margin-top:8px">امتیاز از پنج معیار محاسبه شده و صرفاً ارزیابی آموزشی است، نه سیگنال قطعی معامله.</div>':'برای محاسبه شاخص‌ها داده تاریخی کافی دریافت نشد.'}catch(e){$('indicator').textContent='دریافت نمودار ممکن نشد؛ ممکن است API محدود شده باشد.'}}
+
+let binanceInfoPromise=null;
+async function getBinanceInfo(){
+ if(!binanceInfoPromise)binanceInfoPromise=api('https://api.binance.com/api/v3/exchangeInfo');
+ return binanceInfoPromise;
+}
+function meanTail(a,n){const x=a.slice(-n);return x.length?x.reduce((p,q)=>p+q,0)/x.length:null}
+function calcEmaFromCloses(a,p){if(a.length<p)return null;const k=2/(p+1);let v=meanTail(a.slice(0,p),p);for(let i=p;i<a.length;i++)v=a[i]*k+v*(1-k);return v}
+async function binanceAssessment(c){
+ const el=$('flowanalysis');el.textContent='در حال بررسی معاملات لحظه‌ای و دفتر سفارشات Binance…';
+ try{
+  const info=await getBinanceInfo();
+  const base=String(c.symbol||'').toUpperCase();
+  const candidates=info.symbols.filter(x=>x.status==='TRADING'&&x.quoteAsset==='USDT'&&x.baseAsset===base);
+  if(!candidates.length)throw Error('جفت‌ارز USDT این ارز در بازار اسپات Binance پیدا نشد.');
+  const symbol=candidates[0].symbol;
+  const root='https://api.binance.com/api/v3/';
+  const [k1,k4,k1d,depth,trades]=await Promise.all([
+   api(root+'klines?symbol='+symbol+'&interval=1h&limit=100'),
+   api(root+'klines?symbol='+symbol+'&interval=4h&limit=100'),
+   api(root+'klines?symbol='+symbol+'&interval=1d&limit=100'),
+   api(root+'depth?symbol='+symbol+'&limit=100'),
+   api(root+'aggTrades?symbol='+symbol+'&limit=500')
+  ]);
+  const closes=a=>a.map(x=>Number(x[4]));
+  const trend=(a)=>{const v=closes(a),e20=calcEmaFromCloses(v,20),e50=calcEmaFromCloses(v,50);return {ok:e20!=null&&e50!=null&&e20>e50&&v.at(-1)>e20,e20,e50,last:v.at(-1)}};
+  const t1=trend(k1),t4=trend(k4),t1d=trend(k1d);
+  const recent=k1.slice(-24);
+  const totalQuote=recent.reduce((z,x)=>z+Number(x[7]||0),0);
+  const takerBuyQuote=recent.reduce((z,x)=>z+Number(x[10]||0),0);
+  const takerBuyRatio=totalQuote?takerBuyQuote/totalQuote:null;
+  let buyQuote=0,sellQuote=0;
+  for(const x of trades){const q=Number(x.q||0)*Number(x.p||0);if(x.m)sellQuote+=q;else buyQuote+=q}
+  const tradeRatio=sellQuote?buyQuote/sellQuote:null;
+  const mid=(Number(depth.bids?.[0]?.[0]||0)+Number(depth.asks?.[0]?.[0]||0))/2;
+  const bidNotional=(depth.bids||[]).reduce((z,x)=>{const p=Number(x[0]),q=Number(x[1]);return z+(p>=mid*.99?p*q:0)},0);
+  const askNotional=(depth.asks||[]).reduce((z,x)=>{const p=Number(x[0]),q=Number(x[1]);return z+(p<=mid*1.01?p*q:0)},0);
+  const bookRatio=askNotional?bidNotional/askNotional:null;
+  let score=0,parts=[];
+  const add=(name,value,ok,pts)=>{if(ok===true)score+=pts;parts.push({name,value,ok,pts})};
+  add('روند ۱ ساعته',t1.ok?'صعودی':'تأیید نشد',t1.ok,15);
+  add('روند ۴ ساعته',t4.ok?'صعودی':'تأیید نشد',t4.ok,15);
+  add('روند روزانه',t1d.ok?'صعودی':'تأیید نشد',t1d.ok,15);
+  add('نسبت خرید تهاجمی در ۲۴ کندل',takerBuyRatio==null?'ناموجود':(takerBuyRatio*100).toFixed(1)+'%',takerBuyRatio!=null&&takerBuyRatio>=.53,15);
+  add('نسبت حجم خرید به فروش معاملات',tradeRatio==null?'ناموجود':tradeRatio.toFixed(2)+'×',tradeRatio!=null&&tradeRatio>=1.15,15);
+  add('تعادل عمق دفتر سفارشات ±۱٪',bookRatio==null?'ناموجود':bookRatio.toFixed(2)+'×',bookRatio!=null&&bookRatio>=1.2,15);
+  add('قیمت بالاتر از EMA20 یک‌ساعته',t1.e20==null?'ناموجود':t1.last>t1.e20?'بله':'خیر',t1.e20!=null&&t1.last>t1.e20,10);
+  const valid=parts.filter(p=>p.ok!==null).length;
+  const label=valid<6?'داده ناکافی برای جمع‌بندی':score>=80?'هم‌جهتی قوی داده‌ها':score>=60?'تمایل مثبت با تأیید ناقص':score>=40?'سیگنال‌های متناقض؛ انتظار':'فشار فروش یا ضعف روند';
+  el.innerHTML='<b>تحلیل جریان بازار Binance · '+symbol+'</b><div style="font-size:19px;margin:7px 0"><b>'+score+'/100</b> — '+label+'</div><div>'+parts.map(p=>'<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid var(--line)"><span>'+p.name+'</span><b class="'+(p.ok?'up':p.ok===false?'down':'')+'">'+p.value+'</b></div>').join('')+'</div><div style="margin-top:8px">عمق خرید نزدیک قیمت: '+money(bidNotional)+' · عمق فروش: '+money(askNotional)+'</div><div style="margin-top:8px">منبع: معاملات اسپات و دفتر سفارشات عمومی Binance؛ داده‌ها ممکن است تأخیر یا محدودیت داشته باشند. این امتیاز قطعی یا تضمین سود نیست.</div>';
+ }catch(e){el.textContent='تحلیل جریان سفارشات انجام نشد: '+(e.message||'داده بازار در دسترس نیست')+'؛ ارزیابی قبلی فقط بر پایه داده‌های تاریخی CoinGecko باقی می‌ماند.'}
+}
+
+async function draw(){let id=$('selected').value;if(!id){$('charttitle').textContent='ارزی انتخاب نشده';$('indicator').textContent='ابتدا یک ارز اضافه کن.';return}let c=data.find(x=>x.id===id);$('charttitle').textContent='روند '+(c?.name||id);let cv=$('chart'),ctx=cv.getContext('2d'),w=cv.clientWidth,h=cv.clientHeight,dpr=devicePixelRatio||1;cv.width=w*dpr;cv.height=h*dpr;ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h);try{let hist=await api('https://api.coingecko.com/api/v3/coins/'+id+'/market_chart?vs_currency=usd&days=7');history[id]=hist;let v=hist.prices.map(p=>p[1]),min=Math.min(...v),max=Math.max(...v),range=max-min||1;ctx.strokeStyle='#2b3d57';for(let i=1;i<4;i++){ctx.beginPath();ctx.moveTo(0,h*i/4);ctx.lineTo(w,h*i/4);ctx.stroke()}ctx.beginPath();v.forEach((p,i)=>{let x=i/(v.length-1)*w,y=h-10-(p-min)/range*(h-24);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.strokeStyle=v.at(-1)>=v[0]?'#43d6a3':'#ff7784';ctx.lineWidth=2.5;ctx.stroke();let avg=v.slice(-20).reduce((a,b)=>a+b,0)/Math.min(v.length,20);$('indicator').textContent='قیمت: '+money(c?.current_price)+' · میانگین ۲۰ داده اخیر: '+money(avg)+' · کمینه/بیشینه هفته: '+money(min)+' / '+money(max);const t=technicalRead(hist);binanceAssessment(c);$('technical').innerHTML=t?'<b>ارزیابی چندشاخصی: '+t.score+' از ۱۰۰ — '+t.label+'</b><div style="margin-top:7px">'+t.parts.map(p=>'<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid var(--line)"><span>'+p[0]+'</span><b class="'+(p[2]?'up':'down')+'">'+p[1]+'</b></div>').join('')+'</div><div style="margin-top:8px">RSI: '+t.r.toFixed(1)+' · EMA20: '+money(t.e20)+' · EMA50: '+money(t.e50)+' · حجم نسبی: '+(t.vr==null?'—':t.vr.toFixed(2)+'×')+'</div><div style="margin-top:8px">امتیاز از پنج معیار محاسبه شده و صرفاً ارزیابی آموزشی است، نه سیگنال قطعی معامله.</div>':'برای محاسبه شاخص‌ها داده تاریخی کافی دریافت نشد.'}catch(e){$('indicator').textContent='دریافت نمودار ممکن نشد؛ ممکن است API محدود شده باشد.'}}
 function renderAlerts(){$('alerts').innerHTML=alerts.length?alerts.map((a,i)=>'<div class="alertitem"><span>'+(data.find(c=>c.id===a.id)?.name||a.id)+' · '+(a.direction==='above'?'بالاتر از':'پایین‌تر از')+' '+money(a.price)+' '+(a.active?'':'· فعال‌شده')+'</span><button class="remove" data-alert="'+i+'">حذف</button></div>').join(''):'<div class="empty">آلارمی ثبت نشده است.</div>'}
 function notifyUser(title,msg){if('Notification'in window&&Notification.permission==='granted')new Notification(title,{body:msg});else if(!('Notification'in window))alert(msg)}
 function checkAlerts(){
