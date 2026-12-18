@@ -24,6 +24,8 @@ import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+private const val MEDIA_SUPABASE_URL = "https://ohbgfeacwpszzgjeertv.supabase.co"
+private const val MEDIA_MEDIA_SUPABASE_KEY = "sb_publishable_mN0Aii05bLwWPDMPZZOp-g_SdIbAqsd"
 private const val MEDIA_BUCKET = "encrypted-media"
 private const val MEDIA_CHUNK_BYTES = 16 * 1024 * 1024
 private const val MAX_MEDIA_FILE_BYTES = 1024L * 1024L * 1024L
@@ -160,12 +162,12 @@ object MediaTransfer {
 
     private fun uploadObject(path: String, bytes: ByteArray, token: String) {
         val encodedPath = path.split("/").joinToString("/") { enc(it) }
-        val connection = (URL("$SUPABASE_URL/storage/v1/object/$MEDIA_BUCKET/$encodedPath").openConnection() as HttpURLConnection).apply {
+        val connection = (URL("$MEDIA_SUPABASE_URL/storage/v1/object/$MEDIA_BUCKET/$encodedPath").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 30000
             readTimeout = 120000
             doOutput = true
-            setRequestProperty("apikey", SUPABASE_KEY)
+            setRequestProperty("apikey", MEDIA_SUPABASE_KEY)
             setRequestProperty("Authorization", "Bearer $token")
             setRequestProperty("Content-Type", "application/octet-stream")
             setRequestProperty("x-upsert", "false")
@@ -185,12 +187,12 @@ object MediaTransfer {
 
     private fun createSignedUrl(path: String, token: String): String {
         val encodedPath = path.split("/").joinToString("/") { enc(it) }
-        val connection = (URL("$SUPABASE_URL/storage/v1/object/sign/$MEDIA_BUCKET/$encodedPath").openConnection() as HttpURLConnection).apply {
+        val connection = (URL("$MEDIA_SUPABASE_URL/storage/v1/object/sign/$MEDIA_BUCKET/$encodedPath").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 20000
             readTimeout = 30000
             doOutput = true
-            setRequestProperty("apikey", SUPABASE_KEY)
+            setRequestProperty("apikey", MEDIA_SUPABASE_KEY)
             setRequestProperty("Authorization", "Bearer $token")
             setRequestProperty("Content-Type", "application/json")
         }
@@ -204,7 +206,7 @@ object MediaTransfer {
             if (code !in 200..299) throw IllegalStateException("ساخت لینک دریافت ناموفق بود ($code).")
             val signed = JSONObject(body).optString("signedURL")
             require(signed.isNotBlank()) { "لینک دریافت ساخته نشد." }
-            return if (signed.startsWith("http")) signed else "$SUPABASE_URL${if (signed.startsWith("/")) "" else "/"}$signed"
+            return if (signed.startsWith("http")) signed else "$MEDIA_SUPABASE_URL${if (signed.startsWith("/")) "" else "/"}$signed"
         } finally { connection.disconnect() }
     }
 
@@ -223,11 +225,11 @@ object MediaTransfer {
 
     private fun deleteObject(path: String, token: String) {
         val encodedPath = path.split("/").joinToString("/") { enc(it) }
-        val connection = (URL("$SUPABASE_URL/storage/v1/object/$MEDIA_BUCKET/$encodedPath").openConnection() as HttpURLConnection).apply {
+        val connection = (URL("$MEDIA_SUPABASE_URL/storage/v1/object/$MEDIA_BUCKET/$encodedPath").openConnection() as HttpURLConnection).apply {
             requestMethod = "DELETE"
             connectTimeout = 10000
             readTimeout = 15000
-            setRequestProperty("apikey", SUPABASE_KEY)
+            setRequestProperty("apikey", MEDIA_SUPABASE_KEY)
             setRequestProperty("Authorization", "Bearer $token")
         }
         try { connection.responseCode } finally { connection.disconnect() }
