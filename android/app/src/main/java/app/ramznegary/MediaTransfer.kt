@@ -206,7 +206,12 @@ object MediaTransfer {
             if (code !in 200..299) throw IllegalStateException("ساخت لینک دریافت ناموفق بود ($code).")
             val signed = JSONObject(body).optString("signedURL")
             require(signed.isNotBlank()) { "لینک دریافت ساخته نشد." }
-            return if (signed.startsWith("http")) signed else "$MEDIA_SUPABASE_URL${if (signed.startsWith("/")) "" else "/"}$signed"
+            return when {
+                signed.startsWith("http") -> signed
+                signed.startsWith("/storage/v1/") -> "$MEDIA_SUPABASE_URL$signed"
+                signed.startsWith("/object/") -> "$MEDIA_SUPABASE_URL/storage/v1$signed"
+                else -> "$MEDIA_SUPABASE_URL/storage/v1/$signed"
+            }
         } finally { connection.disconnect() }
     }
 
