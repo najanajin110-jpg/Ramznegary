@@ -10,8 +10,20 @@ android {
         applicationId = "app.ramznegary"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
+    }
+    signingConfigs {
+        getByName("debug") {
+            storeFile = rootProject.file("keystore/ramznegary-debug.keystore")
+            storeType = "PKCS12"
+            storePassword = "ramznegary-test-store"
+            keyAlias = "ramznegary"
+            keyPassword = "ramznegary-test-key"
+        }
+    }
+    buildTypes {
+        getByName("debug") { signingConfig = signingConfigs.getByName("debug") }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
