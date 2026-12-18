@@ -2,7 +2,7 @@
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#0b1220"><title>دیدبان کریپتو</title>
+<meta name="theme-color" content="#0b1220"><meta name="description" content="دیدبان کریپتو؛ پایش ارزها، نمودارها و هشدارهای شخصی"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="دیدبان کریپتو"><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="./icon.svg"><title>دیدبان کریپتو</title>
 <style>
 :root{color-scheme:dark;--bg:#0b1220;--panel:#142139;--line:#2a3d5b;--muted:#a8b7cc;--text:#eef4ff;--green:#43d6a3;--red:#ff7784;--yellow:#f4c66c;--blue:#91aaff}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 80% -20%,#21395e 0,transparent 48%),var(--bg);color:var(--text);font-family:Tahoma,Arial,sans-serif}main{max-width:1120px;margin:auto;padding:22px 15px 60px}
@@ -11,7 +11,7 @@ button,input,select{font:inherit}button{border:1px solid var(--line);background:
 @media(max-width:760px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.layout{grid-template-columns:1fr}.stat strong{font-size:16px}}@media(max-width:390px){main{padding-inline:10px}.grid{gap:8px}.panel,.stat{padding:11px}}
 </style></head>
 <body><main>
-<header><div class="brand"><div class="logo">₿</div><div><h1>دیدبان کریپتو</h1><div class="muted">استخراج ارز از تصویر، پایش و هشدار شخصی</div></div></div><div><div class="status"><i class="dot" id="dot"></i><span id="status">آماده دریافت داده…</span></div><div class="hint" id="updated">—</div></div></header>
+<header><div class="brand"><div class="logo">₿</div><div><h1>دیدبان کریپتو</h1><div class="muted">استخراج ارز از تصویر، پایش و هشدار شخصی</div></div></div><div><button id="installApp" class="primary" type="button" style="margin-bottom:7px">نصب وب‌اپ</button><div class="status"><i class="dot" id="dot"></i><span id="status">آماده دریافت داده…</span></div><div class="hint" id="updated">—</div></div></header>
 <section class="grid">
 <div class="stat"><small>ارزش کل بازار</small><strong id="mcap">—</strong><span class="muted">USD</span></div>
 <div class="stat"><small>حجم معاملات ۲۴ ساعته</small><strong id="volume">—</strong><span class="muted">USD</span></div>
@@ -360,5 +360,31 @@ $('candidates').onclick=async e=>{
  }catch(err){alert('بررسی نماد انجام نشد: '+err.message)}
  b.disabled=false;b.textContent='تلاش دوباره';
 };
+
+// PWA: install prompt + service worker. GitHub Pages serves this app from a subfolder.
+let deferredInstallPrompt=null;
+const installButton=$('installApp');
+window.addEventListener('beforeinstallprompt',event=>{
+ event.preventDefault();deferredInstallPrompt=event;installButton.hidden=false;installButton.textContent='نصب وب‌اپ';
+});
+window.addEventListener('appinstalled',()=>{
+ deferredInstallPrompt=null;installButton.textContent='وب‌اپ نصب شد';installButton.disabled=true;
+});
+installButton.addEventListener('click',async()=>{
+ if(deferredInstallPrompt){
+  deferredInstallPrompt.prompt();
+  const choice=await deferredInstallPrompt.userChoice;
+  if(choice?.outcome==='accepted'){installButton.textContent='در حال نصب…'}
+  deferredInstallPrompt=null;
+ }else{
+  alert('برای نصب: در منوی مرورگر گزینه «Install app / نصب برنامه» یا «Add to Home Screen / افزودن به صفحه اصلی» را انتخاب کن. در iPhone از Safari دکمه Share و سپس Add to Home Screen را بزن.');
+ }
+});
+if('serviceWorker' in navigator){
+ window.addEventListener('load',()=>{
+  navigator.serviceWorker.register('./service-worker.js').catch(err=>console.warn('PWA service worker registration failed:',err));
+ });
+}
+
 renderAlerts();load();setInterval(load,60000);window.addEventListener('resize',draw);
 </script></body></html>
