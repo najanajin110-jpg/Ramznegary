@@ -103,7 +103,7 @@ $('alerts').onclick=e=>{let i=e.target.dataset.alert;if(i!==undefined){alerts.sp
 $('images').onchange=()=>{$('preview').innerHTML='';[...$('images').files].forEach(f=>{let im=document.createElement('img');im.src=URL.createObjectURL(f);$('preview').append(im)});$('ocrstatus').textContent=$('images').files.length+' تصویر انتخاب شد.'};
 async function imageToDataURL(file){
  const name=(file.name||'').toLowerCase(),type=(file.type||'').toLowerCase();
- const isHeic=/\\.(heic|heif)$/.test(name)||/image\\/(heic|heif)/.test(type);
+ const isHeic=/\.(heic|heif)$/.test(name)||/image\/(heic|heif)/.test(type);
  let source=file;
  if(isHeic){
   if(typeof heic2any!=='function')throw Error('پشتیبانی HEIC بارگذاری نشد؛ اتصال اینترنت را بررسی کن یا عکس را JPG کن.');
