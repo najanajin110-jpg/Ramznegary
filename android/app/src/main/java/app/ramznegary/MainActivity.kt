@@ -1,6 +1,10 @@
 package app.ramznegary
 
 import android.os.Bundle
+import android.net.Uri
+import android.util.Base64
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.content.Intent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -100,6 +104,15 @@ private fun RamznegaryApp() {
     var activeRoom by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("برای شروع، حساب کاربری بساز؛ سپس در برنامه کلید مشترک تولید و برای مخاطبت ارسال کن.") }
     var channel by remember { mutableStateOf<io.github.jan.supabase.realtime.RealtimeChannel?>(null) }
+    var selectedMediaUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var mediaCodeInput by remember { mutableStateOf("") }
+    var mediaCodeOutput by remember { mutableStateOf("") }
+    var mediaNotice by remember { mutableStateOf("می‌توانی چند عکس و ویدئو را هم‌زمان انتخاب کنی.") }
+    var mediaBusy by remember { mutableStateOf(false) }
+    val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        selectedMediaUris = uris
+        mediaNotice = if (uris.isEmpty()) "فایلی انتخاب نشد." else "${uris.size} فایل برای ارسال انتخاب شد."
+    }
 
     MaterialTheme(colorScheme = darkColorScheme(
         primary = Color(0xFF91A9FF),
@@ -278,6 +291,92 @@ private fun RamznegaryApp() {
                                 OutlinedButton(modifier = Modifier.weight(1f), enabled = conversionOutput.isNotBlank(), onClick = { clipboard.setText(AnnotatedString(conversionOutput)); conversionNotice = "خروجی کپی شد." }) { Text("کپی خروجی") }
                             }
                             Text(conversionNotice, color = Color(0xFFB8C6E8), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("ارسال چند عکس و ویدئو به‌صورت رمز‌شده", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                            Text(
+                                "چند فایل را با هم انتخاب کن. هر فایل روی گوشی و قبل از آپلود رمزگذاری می‌شود و به قطعه‌های کوچک تقسیم می‌شود. کد خروجی را برای مخاطب بفرست؛ برای بازکردن کد، نیازی به واردکردن دوباره کلید اتاق نیست.",
+                                color = Color(0xFFB8C6E8), style = MaterialTheme.typography.bodySmall
+                            )
+                            OutlinedButton(
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = !mediaBusy,
+                                onClick = { mediaPicker.launch(arrayOf("image/*", "video/*")) }
+                            ) { Text("انتخاب چند عکس و ویدئو") }
+                            Text(
+                                if (selectedMediaUris.isEmpty()) "فایلی انتخاب نشده است." else "تعداد فایل‌های انتخاب‌شده: ${selectedMediaUris.size}",
+                                color = Color.White
+                            )
+                            Button(
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = !mediaBusy && selectedMediaUris.isNotEmpty(),
+                                onClick = {
+                                    scope.launch {
+                                        mediaBusy = true
+                                        mediaNotice = "در حال رمزگذاری و آپلود فایل‌ها..."
+                                        try {
+                                            val accessToken = supabase.auth.currentSessionOrNull()?.accessToken
+                                                ?: throw IllegalStateException("نشست ورود منقضی شده است؛ دوباره وارد حساب شو.")
+                                            val tokenParts = accessToken.split(".")
+                                            require(tokenParts.size == 3) { "نشست ورود معتبر نیست." }
+                                            val claims = JSONObject(String(Base64.decode(tokenParts[1], Base64.URL_SAFE or Base64.NO_WRAP), Charsets.UTF_8))
+                                            val userId = claims.getString("sub")
+                                            mediaCodeOutput = MediaTransfer.upload(context, selectedMediaUris, accessToken, userId)
+                                            mediaNotice = "همه فایل‌ها رمزگذاری و آپلود شدند. کد را کپی و برای مخاطب بفرست."
+                                        } catch (e: Exception) {
+                                            mediaNotice = e.message ?: "ارسال فایل‌ها ناموفق بود."
+                                        } finally { mediaBusy = false }
+                                    }
+                                }
+                            ) { Text(if (mediaBusy) "در حال پردازش..." else "رمزگذاری و آپلود همه فایل‌ها") }
+                            OutlinedTextField(
+                                value = mediaCodeOutput,
+                                onValueChange = { mediaCodeOutput = it },
+                                label = { Text("کد اشتراک‌گذاری فایل‌ها") },
+                                modifier = Modifier.fillMaxWidth(),
+                                minLines = 3,
+                                readOnly = true
+                            )
+                            OutlinedButton(
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = mediaCodeOutput.isNotBlank(),
+                                onClick = {
+                                    clipboard.setText(AnnotatedString(mediaCodeOutput))
+                                    mediaNotice = "کد رسانه کپی شد؛ آن را برای مخاطب بفرست."
+                                }
+                            ) { Text("کپی کد فایل‌ها") }
+                            HorizontalDivider(color = Color(0xFF34415F))
+                            Text("دریافت چند فایل", style = MaterialTheme.typography.titleSmall, color = Color.White)
+                            OutlinedTextField(
+                                value = mediaCodeInput,
+                                onValueChange = { mediaCodeInput = it },
+                                label = { Text("کد رسانه RZM1 را وارد کن") },
+                                modifier = Modifier.fillMaxWidth(),
+                                minLines = 3
+                            )
+                            OutlinedButton(
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = !mediaBusy && mediaCodeInput.isNotBlank(),
+                                onClick = {
+                                    scope.launch {
+                                        mediaBusy = true
+                                        mediaNotice = "در حال دریافت و رمزگشایی فایل‌ها..."
+                                        try {
+                                            mediaNotice = MediaTransfer.downloadAndDecrypt(context, mediaCodeInput)
+                                        } catch (e: Exception) {
+                                            mediaNotice = e.message ?: "دریافت یا رمزگشایی فایل‌ها ناموفق بود."
+                                        } finally { mediaBusy = false }
+                                    }
+                                }
+                            ) { Text("دریافت و رمزگشایی همه فایل‌ها") }
+                            Text(mediaNotice, color = Color(0xFFB8C6E8), style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                "سقف ذخیره‌سازی پروژه ۱ گیگابایت است؛ هر فایل حداکثر ۱ گیگابایت و هر قطعه کمتر از ۵۰ مگابایت است. لینک‌های دریافت پس از ۷ روز منقضی می‌شوند.",
+                                color = Color(0xFFFFC58A), style = MaterialTheme.typography.bodySmall
+                            )
                         }
                     }
 
