@@ -2,46 +2,55 @@
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#101827"><title>دیده‌بان بازار | نسخه آزمایشی</title>
+<meta name="theme-color" content="#101827"><title>دیده‌بان بازار | تحلیل آموزشی نمادها</title>
 <style>
 :root{color-scheme:dark;--bg:#0b1220;--panel:#121d2e;--panel2:#172438;--line:#26364d;--muted:#91a2b9;--text:#edf3fb;--teal:#53d6c1;--amber:#f5c46b;--red:#f18a8a}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 85% 0,#172d42 0,transparent 32%),var(--bg);color:var(--text);font-family:Tahoma,Arial,sans-serif;line-height:1.7}
-.wrap{max-width:1180px;margin:auto;padding:28px 20px 60px}.top{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}.brand{font-size:22px;font-weight:800}.brand span{color:var(--teal)}.sub,.muted{color:var(--muted);font-size:13px}.pill{border:1px solid #735b2b;background:#332a19;color:#f6d28a;padding:6px 11px;border-radius:20px;font-size:12px}
-h1{font-size:28px;margin:28px 0 4px}.intro{color:var(--muted);margin:0 0 22px}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}.card{background:linear-gradient(145deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:16px;padding:17px}.k{font-size:12px;color:var(--muted)}.v{font-size:23px;font-weight:800;margin-top:5px}.positive{color:var(--teal)}.negative{color:var(--red)}
-.section{margin-top:22px}.section-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}.section h2{font-size:17px;margin:0}
-input,select,button{font:inherit;border-radius:10px;border:1px solid var(--line);background:#0e1929;color:var(--text);padding:10px 12px}input{min-width:190px}button{cursor:pointer;background:#1c3947;border-color:#2d6a70}button:hover{filter:brightness(1.15)}
-.table-wrap{overflow:auto;border:1px solid var(--line);border-radius:14px}table{width:100%;border-collapse:collapse;min-width:650px;background:var(--panel)}th,td{text-align:right;padding:13px 15px;border-bottom:1px solid var(--line);font-size:13px}th{color:var(--muted);font-weight:500;background:#142236}tr:last-child td{border-bottom:0}.tag{display:inline-block;padding:3px 9px;border-radius:20px;background:#1c3440;color:var(--teal);font-size:11px}.tag.warn{background:#3a301e;color:var(--amber)}.tag.risk{background:#3b252b;color:var(--red)}
-.lower{display:grid;grid-template-columns:1.2fr .8fr;gap:14px}.bars{display:flex;align-items:end;gap:10px;height:145px;padding:12px 4px 0}.bar{flex:1;background:linear-gradient(#53d6c1,#267d7a);border-radius:7px 7px 2px 2px;min-width:12px;position:relative}.bar span{position:absolute;bottom:-26px;right:50%;transform:translateX(50%);font-size:10px;color:var(--muted)}
-.note{border-right:3px solid var(--amber);padding:10px 13px;background:#2c281d;border-radius:8px;color:#e8d7ad;font-size:12px;margin-top:18px}
-.empty{text-align:center;color:var(--muted);padding:24px}.foot{margin-top:24px;color:var(--muted);font-size:11px;text-align:center}
-@media(max-width:800px){.grid{grid-template-columns:repeat(2,1fr)}.lower{grid-template-columns:1fr}}@media(max-width:460px){.wrap{padding:18px 12px}.grid{gap:9px}.card{padding:13px}.v{font-size:19px}h1{font-size:23px}}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 85% 0,#172d42 0,transparent 32%),var(--bg);color:var(--text);font-family:Tahoma,Arial,sans-serif;line-height:1.8}
+.wrap{max-width:1180px;margin:auto;padding:24px 18px 55px}.top,.section-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.brand{font-size:22px;font-weight:800}.brand span{color:var(--teal)}.sub,.muted{color:var(--muted);font-size:12px}.pill{border:1px solid #735b2b;background:#332a19;color:#f6d28a;padding:5px 11px;border-radius:20px;font-size:12px}
+h1{font-size:27px;margin:25px 0 2px}.intro{color:var(--muted);margin:0 0 18px}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.card{background:linear-gradient(145deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:15px;padding:15px}.k{font-size:12px;color:var(--muted)}.v{font-size:22px;font-weight:800;margin-top:4px}.positive{color:var(--teal)}.negative{color:var(--red)}.section{margin-top:22px}.section h2{font-size:18px;margin:0}
+input,select,button{font:inherit;border-radius:10px;border:1px solid var(--line);background:#0e1929;color:var(--text);padding:9px 11px}input{min-width:190px}button{cursor:pointer;background:#1c3947;border-color:#2d6a70}
+.legend{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.tag{display:inline-block;padding:3px 9px;border-radius:20px;background:#1c3440;color:var(--teal);font-size:11px;white-space:nowrap}.tag.warn{background:#3a301e;color:var(--amber)}.tag.risk{background:#3b252b;color:var(--red)}.tag.neutral{background:#293246;color:#c3cede}
+.list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.stock{background:linear-gradient(145deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:15px;padding:15px;min-width:0}.stock-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.stock-name{font-size:19px;font-weight:800}.company{font-size:12px;color:var(--muted)}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:13px 0}.metric{background:#0d1928;border-radius:9px;padding:8px}.metric b{display:block;font-size:15px}.metric small{color:var(--muted);font-size:11px}.assessment{border-top:1px solid var(--line);padding-top:10px;display:flex;justify-content:space-between;gap:10px;align-items:center}.reason{font-size:12px;color:#c5d0df;margin-top:7px}.empty{text-align:center;color:var(--muted);padding:24px;grid-column:1/-1}
+.note{border-right:3px solid var(--amber);padding:10px 13px;background:#2c281d;border-radius:8px;color:#e8d7ad;font-size:12px;margin-top:18px}.foot{margin-top:22px;color:var(--muted);font-size:11px;text-align:center}
+@media(max-width:760px){.grid{grid-template-columns:repeat(2,1fr)}.list{grid-template-columns:1fr}}@media(max-width:430px){.wrap{padding:16px 11px}.stock{padding:12px}.metrics{gap:5px}.metric{padding:6px}.metric b{font-size:13px}h1{font-size:23px}}
 </style></head>
 <body><main class="wrap">
-<header class="top"><div><div class="brand">◈ <span>دیده‌بان</span> بازار</div><div class="sub">داشبورد آموزشی رصد بورس و فرابورس ایران</div></div><div class="pill">نسخه آزمایشی · داده‌ها ساختگی‌اند</div></header>
-<h1>نمای کلی بازار</h1><p class="intro">نمونه‌ای از داشبورد میان‌مدت برای بررسی روندها و مدیریت فهرست پیگیری.</p>
-<section class="grid" aria-label="خلاصه بازار">
-<div class="card"><div class="k">نمادهای دیده‌بان</div><div class="v" id="count">۴</div><div class="sub">نمونه نمایشی</div></div>
-<div class="card"><div class="k">میانگین تغییر نمونه</div><div class="v positive">+۱٫۲٪</div><div class="sub">محاسبه روی داده ساختگی</div></div>
-<div class="card"><div class="k">وضعیت داده</div><div class="v" style="font-size:18px;color:var(--amber)">غیرزنده</div><div class="sub">اتصال به منبع بازار فعال نیست</div></div>
-<div class="card"><div class="k">افق بررسی</div><div class="v" style="font-size:18px">چند هفته تا چند ماه</div><div class="sub">صرفاً آموزشی</div></div>
+<header class="top"><div><div class="brand">◈ <span>دیده‌بان</span> بازار</div><div class="sub">داشبورد آموزشی رصد بورس و فرابورس ایران · افق میان‌مدت</div></div><div class="pill">نسخه آزمایشی · داده‌های ساختگی</div></header>
+<h1>وضعیت نمادها به زبان ساده</h1><p class="intro">به‌جای جدول شلوغ قیمت، برای هر نماد روند، وضعیت بررسی و دلیل آن جداگانه نمایش داده می‌شود.</p>
+<section class="grid" aria-label="خلاصه">
+<div class="card"><div class="k">نمادهای فهرست</div><div class="v" id="count">۱۰</div><div class="sub">نمونه نمایشی</div></div>
+<div class="card"><div class="k">روند صعودی در نمونه</div><div class="v positive" id="upCount">—</div><div class="sub">صرفاً داده ساختگی</div></div>
+<div class="card"><div class="k">نیازمند احتیاط</div><div class="v" style="color:var(--amber)" id="careCount">—</div><div class="sub">نوسان یا افت فرضی</div></div>
+<div class="card"><div class="k">وضعیت اتصال</div><div class="v" style="font-size:18px;color:var(--amber)">غیرزنده</div><div class="sub">اتصال بازار فعال نیست</div></div>
 </section>
-<section class="section"><div class="section-head"><h2>فهرست پیگیری</h2><div><input id="filter" placeholder="جست‌وجوی نماد یا نام…" aria-label="جست‌وجو"><button id="add">افزودن نماد آزمایشی</button></div></div>
-<div class="table-wrap"><table><thead><tr><th>نماد</th><th>قیمت نمونه</th><th>تغییر روزانه</th><th>حجم نسبی</th><th>برچسب آموزشی</th></tr></thead><tbody id="rows"></tbody></table></div></section>
-<section class="section lower"><div class="card"><div class="section-head"><h2>روند نمونه هفتگی</h2><span class="sub">شاخص ساختگی</span></div><div class="bars" aria-label="نمودار نمایشی"><div class="bar" style="height:42%"><span>۱</span></div><div class="bar" style="height:55%"><span>۲</span></div><div class="bar" style="height:48%"><span>۳</span></div><div class="bar" style="height:68%"><span>۴</span></div><div class="bar" style="height:61%"><span>۵</span></div><div class="bar" style="height:82%"><span>۶</span></div><div class="bar" style="height:75%"><span>۷</span></div></div><p class="sub" style="margin-top:34px">این نمودار فقط برای نمایش ظاهر داشبورد است و از بازار دریافت نشده است.</p></div>
-<div class="card"><h2 style="font-size:17px;margin-top:0">راهنمای برچسب‌ها</h2><p><span class="tag">نیازمند بررسی</span> داده‌های بیشتری برای ارزیابی لازم است.</p><p><span class="tag warn">نوسان بالا</span> تغییرات نمونه بزرگ‌تر از حد تعریف‌شده است.</p><p><span class="tag risk">داده ناکافی</span> برای نتیجه‌گیری اطلاعات کافی وجود ندارد.</p></div></section>
-<div class="note">هشدار: اعداد و نمادهای این صفحه کاملاً فرضی هستند. این برنامه فعلاً به TSETMC یا هیچ کارگزاری متصل نیست و سیگنال خرید یا فروش تولید نمی‌کند. برای استفاده واقعی، ابتدا باید منبع داده معتبر، زمان به‌روزرسانی و مجوز استفاده از داده مشخص شود.</div>
-<div class="foot">ساخته‌شده به‌عنوان نمونه اولیه آموزشی · بدون اجرای سفارش یا اتصال معاملاتی</div>
+<section class="section">
+<div class="section-head"><h2>فهرست نمادها و ارزیابی</h2><div><input id="filter" placeholder="جست‌وجوی نام نماد…" aria-label="جست‌وجو"><select id="sort" aria-label="فیلتر وضعیت"><option value="all">همه وضعیت‌ها</option><option value="up">روند صعودی</option><option value="down">روند نزولی</option><option value="flat">روند خنثی</option><option value="care">نیازمند احتیاط</option></select></div></div>
+<div class="legend"><span class="tag">روند صعودی</span><span class="tag warn">نیازمند احتیاط</span><span class="tag risk">روند نزولی</span><span class="tag neutral">خنثی / داده ناکافی</span></div>
+<div class="list" id="stocks"></div></section>
+<div class="note"><b>مهم:</b> این صفحه نمونه رابط کاربری است. نام نمادها از نمونه‌های تصویری انتخاب شده‌اند، اما قیمت، درصدها، روند و توضیحات همگی ساختگی‌اند. «فرصت بررسی» به معنی توصیه خرید یا فروش نیست. تا زمان اتصال به منبع معتبر و تحلیل داده واقعی، هیچ سیگنال معاملاتی صادر نمی‌شود.</div>
+<div class="foot">نسخه آموزشی · بدون اتصال به کارگزاری و بدون امکان ثبت سفارش</div>
 </main>
 <script>
 const data=[
- {symbol:"نماد الف",name:"نمونه صنعتی",price:"۱۲٬۴۵۰",change:2.1,volume:"۱٫۴×",label:"نیازمند بررسی",kind:""},
- {symbol:"نماد ب",name:"نمونه فناوری",price:"۸٬۲۱۰",change:-1.3,volume:"۲٫۲×",label:"نوسان بالا",kind:"warn"},
- {symbol:"نماد پ",name:"نمونه غذایی",price:"۵٬۹۸۰",change:.6,volume:"۰٫۹×",label:"نیازمند بررسی",kind:""},
- {symbol:"نماد ت",name:"نمونه دارویی",price:"۲۱٬۷۰۰",change:0,volume:"—",label:"داده ناکافی",kind:"risk"}
+{symbol:"اطلس",company:"نماد نمونه از تصویر ارسالی",price:"۲۴۹٬۱۰۷",change:2.8,trend:"up",status:"فرصت بررسی روند",kind:"",reason:"در داده نمایشی، تغییرات اخیر مثبت است؛ برای ارزیابی واقعی باید روند چند هفته‌ای و حجم معاملات بررسی شود."},
+{symbol:"عیار",company:"نماد نمونه از تصویر ارسالی",price:"۶۷۰٬۰۰۹",change:-0.25,trend:"down",status:"نیازمند احتیاط",kind:"warn",reason:"در نمونه افت کوتاه‌مدت دیده می‌شود؛ جهت میان‌مدت بدون سابقه قیمت معتبر مشخص نیست."},
+{symbol:"آرام",company:"نماد نمونه از تصویر ارسالی",price:"۶۶٬۰۱۰",change:2.62,trend:"up",status:"فرصت بررسی روند",kind:"",reason:"تغییر روزانه فرضی مثبت است؛ یک روز مثبت برای نتیجه‌گیری درباره ادامه رشد کافی نیست."},
+{symbol:"آوند",company:"نماد نمونه از تصویر ارسالی",price:"۳۲٬۸۹۲",change:0.16,trend:"flat",status:"بدون سیگنال روشن",kind:"neutral",reason:"تغییر فرضی کوچک است و جهت مشخصی نشان نمی‌دهد."},
+{symbol:"توان",company:"نماد نمونه از تصویر ارسالی",price:"۱۴۲٬۸۸۵",change:3.41,trend:"up",status:"فرصت بررسی روند",kind:"",reason:"رشد روزانه فرضی ثبت شده؛ پایداری حرکت و حجم معاملات باید بررسی شود."},
+{symbol:"استیل",company:"نماد نمونه از تصویر ارسالی",price:"۵۳٬۶۲۴",change:2.99,trend:"up",status:"فرصت بررسی روند",kind:"",reason:"در داده ساختگی مثبت است؛ برای بررسی دقیق‌تر به تاریخچه و اطلاعات شرکت نیاز است."},
+{symbol:"خاوران",company:"نماد نمونه از تصویر ارسالی",price:"۲۵٬۲۸۱",change:0,trend:"flat",status:"بدون سیگنال روشن",kind:"neutral",reason:"تغییر فرضی صفر است؛ جهت حرکت قابل تشخیص نیست."},
+{symbol:"سیمانو",company:"نماد نمونه از تصویر ارسالی",price:"۷۵٬۶۲۹",change:2.82,trend:"up",status:"فرصت بررسی روند",kind:"",reason:"تغییر مثبت فرضی؛ رشد کوتاه‌مدت به‌تنهایی نشانه مناسب‌بودن خرید نیست."},
+{symbol:"اکتان",company:"نماد نمونه از تصویر ارسالی",price:"۴۳٬۹۴۰",change:-2.23,trend:"down",status:"نیازمند احتیاط",kind:"warn",reason:"افت فرضی روزانه؛ بهتر است قبل از هر نتیجه‌گیری، علت افت و روند بلندتر بررسی شود."},
+{symbol:"دارونو",company:"نماد نمونه از تصویر ارسالی",price:"۶۰٬۳۱۹",change:0.0,trend:"flat",status:"داده ناکافی",kind:"risk",reason:"در نمونه حرکت مشخصی ثبت نشده و اطلاعات کافی برای ارزیابی وجود ندارد."}
 ];
-const rows=document.getElementById("rows"),filter=document.getElementById("filter");
-function render(){const q=filter.value.trim();const list=data.filter(x=>(x.symbol+x.name).includes(q));rows.innerHTML=list.map(x=>'<tr><td><strong>'+x.symbol+'</strong><div class="sub">'+x.name+'</div></td><td>'+x.price+'</td><td class="'+(x.change>=0?'positive':'negative')+'">'+(x.change>0?'+':'')+x.change.toLocaleString('fa-IR')+'٪</td><td>'+x.volume+'</td><td><span class="tag '+x.kind+'">'+x.label+'</span></td></tr>').join('')||'<tr><td colspan="5" class="empty">موردی پیدا نشد.</td></tr>';document.getElementById("count").textContent=data.length.toLocaleString('fa-IR')}
-filter.addEventListener("input",render);
-document.getElementById("add").addEventListener("click",()=>{const n=prompt("نام یک نماد فرضی وارد کنید:");if(n&&n.trim()){data.push({symbol:n.trim(),name:"نماد آزمایشی",price:"—",change:0,volume:"—",label:"داده ناکافی",kind:"risk"});render()}});
-render();
+const el=document.getElementById("stocks"),filter=document.getElementById("filter"),sort=document.getElementById("sort");
+function render(){
+ const q=filter.value.trim().toLowerCase(),s=sort.value;
+ const list=data.filter(x=>(x.symbol+x.company).toLowerCase().includes(q)&&(s==="all"||(s==="care"&&x.kind==="warn")||x.trend===s));
+ el.innerHTML=list.map(x=>'<article class="stock"><div class="stock-top"><div><div class="stock-name">'+x.symbol+'</div><div class="company">'+x.company+'</div></div><span class="tag '+x.kind+'">'+x.status+'</span></div><div class="metrics"><div class="metric"><small>قیمت نمونه</small><b>'+x.price+'</b></div><div class="metric"><small>تغییر روزانه</small><b class="'+(x.change>0?'positive':x.change<0?'negative':'')+'">'+(x.change>0?'+':'')+x.change.toLocaleString('fa-IR')+'٪</b></div><div class="metric"><small>روند نمایشی</small><b class="'+(x.trend==="up"?"positive":x.trend==="down"?"negative":"")+'">'+(x.trend==="up"?"صعودی":x.trend==="down"?"نزولی":"خنثی")+'</b></div></div><div class="assessment"><b>ارزیابی آموزشی</b><span class="sub">افق: چند هفته تا چند ماه</span></div><div class="reason">'+x.reason+'</div></article>').join("")||'<div class="empty">نمادی با این مشخصات پیدا نشد.</div>';
+ document.getElementById("count").textContent=data.length.toLocaleString('fa-IR');
+ document.getElementById("upCount").textContent=data.filter(x=>x.trend==="up").length.toLocaleString('fa-IR');
+ document.getElementById("careCount").textContent=data.filter(x=>x.kind==="warn").length.toLocaleString('fa-IR');
+}
+filter.addEventListener("input",render);sort.addEventListener("change",render);render();
 </script></body></html>
