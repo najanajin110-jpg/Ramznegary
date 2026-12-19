@@ -88,7 +88,37 @@ $('analyze').onclick=async()=>{
    ];
    $('report').textContent=lines.join('\n');$('result').style.display='block';$('status').textContent=fa?'بررسی محلی تمام شد.':'Offline inspection complete.';return;
   }
-  await onlineAnalyzeHandler();return;
+  await onlineAnalyzeHandler();
+  if($('status').textContent.startsWith(t('error'))){
+   const onlineError=$('status').textContent;
+   $('status').textContent=lang==='fa'?'تحلیل آنلاین ناموفق بود؛ در حال اجرای بررسی محلی تصویر…':'Online analysis failed; running local image inspection…';
+   const a=await offlineSurfaceCheck(selected),fa=lang==='fa';
+   $('score').textContent=a.score+'/100';$('confidence').textContent=fa?'محاسبات پیکسلی':'Pixel metrics';$('bar').style.width=a.score+'%';
+   const fallbackLines=fa?[
+    'بررسی محلی تصویر (بدون هوش مصنوعی)',
+    'اتصال به مدل آنلاین موفق نشد؛ بنابراین این گزارش فقط با محاسبات ساده پیکسل‌های تصویر ساخته شده است.',
+    'خطای سرویس آنلاین: '+onlineError,
+    'ارزیابی اشیای مدفون: از عکس معمولی قابل تعیین نیست؛ این محاسبات هیچ شاهد معتبری برای وجود یا نبود شیء مدفون ارائه نمی‌کنند.',
+    'ویژگی‌های ظاهری تصویر:',
+    '• روشنایی میانگین: '+a.mean+'/255','• پراکندگی روشنایی: '+a.sd,'• تغییرات لبه و بافت: '+a.edge,
+    '• اشباع رنگ میانگین: '+a.sat+'%','• پیکسل‌های روشن: '+a.bright+'%','• پیکسل‌های تاریک: '+a.dark+'%',
+    'محدودیت: شاخص ۰ تا ۱۰۰ فقط ناهمگونی ظاهری عکس را خلاصه می‌کند و احتمال گنج، فلز یا سازه زیرزمینی نیست. عمق از عکس معمولی قابل تعیین نیست.',
+    'گام بعدی: اتصال API و دسترسی مدل را بعداً بررسی کن. این بررسی محلی بدون نیاز به اینترنت انجام شده است؛ محل احتمالی باستانی را حفاری یا دستکاری نکن.'
+   ]:[
+    'Local image inspection (no AI)',
+    'The online model request failed, so this report uses simple pixel calculations only.',
+    'Online service error: '+onlineError,
+    'Buried-object assessment: cannot be determined from an ordinary photo; these pixel metrics provide no reliable evidence for or against buried objects.',
+    'Visible image metrics:',
+    '• Average brightness: '+a.mean+'/255','• Brightness variation: '+a.sd,'• Edge/texture variation: '+a.edge,
+    '• Average color saturation: '+a.sat+'%','• Bright pixels: '+a.bright+'%','• Dark pixels: '+a.dark+'%',
+    'Limitations: The 0–100 indicator summarizes visible image variation only. It is not a treasure, metal or underground-structure probability. Depth cannot be determined from an ordinary photo.',
+    'Next step: Check API connectivity and model access later. This local inspection ran without internet. Do not dig or disturb a possible archaeological site.'
+   ];
+   $('report').textContent=fallbackLines.join('\\n');$('result').style.display='block';
+   $('status').textContent=fa?'تحلیل آنلاین انجام نشد؛ بررسی محلی تصویر با موفقیت تمام شد.':'Online analysis failed; local image inspection completed.';
+  }
+  return;
  }catch(e){$('status').textContent=(lang==='fa'?'خطا: ':'Error: ')+(e&&e.message?e.message:String(e||'خطای نامشخص / Unknown error'))}
  finally{btn.disabled=false}
 };
