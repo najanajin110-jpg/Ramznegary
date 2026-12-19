@@ -18,6 +18,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 from email.utils import parsedate_to_datetime
 
 ROOT = Path(__file__).resolve().parent
@@ -231,9 +232,19 @@ def load_state() -> set[str]:
         return set()
 
 
-def save_state(seen: set[str]) -> None:
+def load_daily_promo_date() -> str:
+    try:
+        return str(json.loads(STATE_FILE.read_text(encoding="utf-8")).get("daily_promo_date", ""))
+    except (OSError, ValueError, TypeError):
+        return ""
+
+
+def save_state(seen: set[str], daily_promo_date: str) -> None:
     # Keep a bounded history to avoid an ever-growing Actions artifact.
-    payload = {"seen": list(seen)[-5000:]}
+    payload = {
+        "seen": list(seen)[-5000:],
+        "daily_promo_date": daily_promo_date,
+    }
     STATE_FILE.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
@@ -277,6 +288,7 @@ def main() -> int:
     max_posts = int(os.environ.get("MAX_POSTS_PER_RUN", config.get("max_posts_per_run", 5)))
     max_age_hours = int(config.get("max_age_hours", 72))
     seen = load_state()
+    daily_promo_date = load_daily_promo_date()
     now = time.time()
     candidates = []
 
@@ -325,7 +337,7 @@ def main() -> int:
     for entry in filtered[:max_posts]:
         message = (
             f"🎬 {entry['title']}\n\n"
-            f"📌 دسته: {classify_category(entry)}\\n"
+            f"📌 دسته: {classify_category(entry)}\n"
             f"📰 منبع: {entry['source']}\n"
             f"🔗 مشاهده محتوا: {entry['link']}\n\n"
             "اگر صاحب اثر هستید و تمایلی به انتشار پیوند ندارید، لطفاً اطلاع دهید."
@@ -335,7 +347,27 @@ def main() -> int:
         sent += 1
         time.sleep(1)
 
-    save_state(seen)
+    # Promote both channels once per calendar day in the configured timezone.
+    try:
+        promo_tz = ZoneInfo(config.get("promo_timezone", "Asia/Tehran"))
+        today = datetime.now(promo_tz).date().isoformat()
+        if today != daily_promo_date:
+            promo_message = (
+                "📣 دعوت به کانال‌های مذهبی\n\n"
+                "📖 برای دریافت مطالب قرآنی، تفسیر، مداحی و محتوای مذهبی، "
+                "به کانال ما بپیوندید:\n"
+                "https://rubika.ir/mazhabi111\n\n"
+                "🤲 برای دعا و مطالب مرتبط با گشایش مشکلات نیز همراه شوید:\n"
+                "https://rubika.ir/moshgel_gosha110\n\n"
+                "عضویت در کانال‌ها کاملاً اختیاری است."
+            )
+            rubika_send(token, chat_id, promo_message)
+            daily_promo_date = today
+            print(f"Daily channel invitation published for {today}.")
+    except Exception as exc:
+        print(f"Daily invitation error: {exc}", file=sys.stderr)
+
+    save_state(seen, daily_promo_date)
     print(
         f"Published {sent} item(s); scanned {len(candidates)} feed item(s); "
         f"skipped: already_seen={skipped_seen}, excluded={skipped_excluded}, "
