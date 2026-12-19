@@ -7,6 +7,7 @@ re-upload third-party media. Only add feeds you are allowed to monitor/share.
 from __future__ import annotations
 
 import hashlib
+from html.parser import HTMLParser
 import json
 import os
 import re
@@ -131,6 +132,98 @@ def parse_kashoob_api(payload: bytes, source: dict) -> list[dict]:
         unique[item["link"]] = item
     return list(unique.values())
 
+class KashoobHomepageParser(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.events = []
+        self.current_link = None
+
+    def handle_starttag(self, tag, attrs):
+        if tag.lower() == "a":
+            href = dict(attrs).get("href", "")
+            self.current_link = {"href": href, "text": []}
+            self.events.append(("link", self.current_link))
+
+    def handle_endtag(self, tag):
+        if tag.lower() == "a":
+            self.current_link = None
+
+    def handle_data(self, data):
+        value = clean(data)
+        if not value:
+            return
+        if self.current_link is not None:
+            self.current_link["text"].append(value)
+        else:
+            self.events.append(("text", value))
+
+
+def parse_kashoob_homepage(payload: bytes, source: dict) -> list[dict]:
+    parser = KashoobHomepageParser()
+    parser.feed(payload.decode("utf-8", errors="replace"))
+    now = time.time()
+    entries = []
+    relevant = ("مداحی", "نماهنگ", "نوحه", "مولودی", "مناجات", "روضه", "کلیپ")
+    age_pattern = re.compile(r"([0-9۰-۹٠-٩]+)\s*(دقیقه|ساعت|روز|هفته)\s*قبل")
+
+    for index, event in enumerate(parser.events):
+        if event[0] != "link":
+            continue
+        link_data = event[1]
+        title = clean(" ".join(link_data["text"]))
+        href = urllib.parse.urljoin(source["url"], link_data["href"])
+        parsed = urllib.parse.urlparse(href)
+        if parsed.hostname not in ("kashoob.com", "www.kashoob.com"):
+            continue
+        if not title or not any(word in title for word in relevant):
+            continue
+
+        following = []
+        for next_event in parser.events[index + 1:]:
+            if next_event[0] == "link":
+                break
+            following.append(next_event[1])
+
+        context = " ".join(following)
+        age_match = age_pattern.search(context)
+        published = 0
+        if age_match:
+            digits = age_match.group(1)
+            for fa, en in zip("۰۱۲۳۴۵۶۷۸۹", "0123456789"):
+                digits = digits.replace(fa, en)
+            for ar, en in zip("٠١٢٣٤٥٦٧٨٩", "0123456789"):
+                digits = digits.replace(ar, en)
+            amount = int(digits)
+            unit = age_match.group(2)
+            hours = amount / 60 if unit == "دقیقه" else amount
+            if unit == "ساعت":
+                hours = amount
+            elif unit == "روز":
+                hours = amount * 24
+            elif unit == "هفته":
+                hours = amount * 168
+            published = now - hours * 3600
+        else:
+            # Try a machine-readable date if the card includes one.
+            date_match = re.search(r"\d{4}-\d{2}-\d{2}(?:[T ][^ ]+)?", context)
+            if date_match:
+                published = parse_api_date(date_match.group(0))
+
+        if published:
+            entries.append({
+                "title": title,
+                "link": href,
+                "description": clean(context),
+                "published": published,
+                "source": source.get("name", "کآشوب"),
+            })
+
+    unique = {}
+    for entry in entries:
+        unique[entry["link"]] = entry
+    return list(unique.values())
+
+
 def load_state() -> set[str]:
     try:
         return set(json.loads(STATE_FILE.read_text(encoding="utf-8")).get("seen", []))
@@ -176,11 +269,11 @@ def main() -> int:
         except Exception as exc:
             print(f"Feed error ({source.get('name', source.get('url'))}): {exc}", file=sys.stderr)
 
-    for source in config.get("api_sources", []):
+    for source in config.get("website_sources", []):
         try:
-            candidates.extend(parse_kashoob_api(fetch(source["url"]), source))
+            candidates.extend(parse_kashoob_homepage(fetch(source["url"]), source))
         except Exception as exc:
-            print(f"API source error ({source.get('name', source.get('url'))}): {exc}", file=sys.stderr)
+            print(f"Website source error ({source.get('name', source.get('url'))}): {exc}", file=sys.stderr)
 
     filtered = []
     skipped_seen = 0
