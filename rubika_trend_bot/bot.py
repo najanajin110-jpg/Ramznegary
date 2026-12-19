@@ -72,6 +72,65 @@ def parse_feed(xml_data: bytes, source: dict) -> list[dict]:
     return entries
 
 
+def parse_api_date(value) -> float:
+    if isinstance(value, (int, float)):
+        # API timestamps may be seconds or milliseconds.
+        return float(value) / 1000 if value > 10_000_000_000 else float(value)
+    if value is None:
+        return 0
+    text = str(value).strip()
+    for fa, en in zip("۰۱۲۳۴۵۶۷۸۹", "0123456789"):
+        text = text.replace(fa, en)
+    for ar, en in zip("٠١٢٣٤٥٦٧٨٩", "0123456789"):
+        text = text.replace(ar, en)
+    return parse_date(text)
+
+
+def parse_kashoob_api(payload: bytes, source: dict) -> list[dict]:
+    data = json.loads(payload.decode("utf-8-sig"))
+    entries = []
+    title_keys = ("title", "name", "subject")
+    url_keys = ("url", "link", "permalink", "page_url", "web_url")
+    date_keys = ("published_at", "published", "created_at", "created", "date",
+                 "publish_date", "publishDate", "time", "timestamp")
+    desc_keys = ("description", "summary", "caption", "text")
+
+    def walk(node):
+        if isinstance(node, dict):
+            lowered = {str(k).casefold(): v for k, v in node.items()}
+            title = next((node[k] for k in node if str(k).casefold() in title_keys
+                          and isinstance(node[k], (str, int))), "")
+            link = next((node[k] for k in node if str(k).casefold() in url_keys
+                         and isinstance(node[k], str)), "")
+            if title and link:
+                parsed = urllib.parse.urlparse(link)
+                host = (parsed.hostname or "").casefold()
+                if host in ("kashoob.com", "www.kashoob.com") and parsed.scheme in ("http", "https"):
+                    date_value = next((v for k, v in node.items()
+                                       if str(k).casefold() in date_keys), None)
+                    desc = next((str(v) for k, v in node.items()
+                                 if str(k).casefold() in desc_keys and isinstance(v, str)), "")
+                    entries.append({
+                        "title": clean(str(title)),
+                        "link": link,
+                        "description": clean(desc),
+                        "published": parse_api_date(date_value),
+                        "source": source.get("name", "کآشوب"),
+                    })
+            for value in node.values():
+                if isinstance(value, (dict, list)):
+                    walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    walk(data)
+    # Avoid duplicates if the API nests the same item more than once.
+    unique = {}
+    for item in entries:
+        unique[item["link"]] = item
+    return list(unique.values())
+
 def load_state() -> set[str]:
     try:
         return set(json.loads(STATE_FILE.read_text(encoding="utf-8")).get("seen", []))
@@ -117,11 +176,18 @@ def main() -> int:
         except Exception as exc:
             print(f"Feed error ({source.get('name', source.get('url'))}): {exc}", file=sys.stderr)
 
+    for source in config.get("api_sources", []):
+        try:
+            candidates.extend(parse_kashoob_api(fetch(source["url"]), source))
+        except Exception as exc:
+            print(f"API source error ({source.get('name', source.get('url'))}): {exc}", file=sys.stderr)
+
     filtered = []
     skipped_seen = 0
     skipped_excluded = 0
     skipped_keyword = 0
     skipped_old = 0
+    skipped_undated = 0
     for entry in candidates:
         key = hashlib.sha256(entry["link"].encode("utf-8")).hexdigest()
         text = (entry["title"] + " " + entry["description"]).casefold()
@@ -134,7 +200,10 @@ def main() -> int:
         if keywords and not any(word in text for word in keywords):
             skipped_keyword += 1
             continue
-        if entry["published"] and now - entry["published"] > max_age_hours * 3600:
+        if not entry["published"]:
+            skipped_undated += 1
+            continue
+        if now - entry["published"] > max_age_hours * 3600:
             skipped_old += 1
             continue
         entry["key"] = key
@@ -160,7 +229,8 @@ def main() -> int:
     print(
         f"Published {sent} item(s); scanned {len(candidates)} feed item(s); "
         f"skipped: already_seen={skipped_seen}, excluded={skipped_excluded}, "
-        f"keyword_mismatch={skipped_keyword}, older_than_{max_age_hours}h={skipped_old}; "
+        f"keyword_mismatch={skipped_keyword}, older_than_{max_age_hours}h={skipped_old}, "
+        f"missing_date={skipped_undated}; "
         f"eligible={len(filtered)}."
     )
     return 0
