@@ -247,6 +247,23 @@ def rubika_send(token: str, chat_id: str, text: str) -> None:
         raise RuntimeError(f"Rubika API returned an error: {result}")
 
 
+
+def classify_category(entry: dict) -> str:
+    text = (entry.get("title", "") + " " + entry.get("description", "")).casefold()
+    groups = [
+        ("قرآن و آیات", ("قرآن", "آیه", "سوره", "تلاوت", "حفظ قرآن")),
+        ("تفسیر و علوم قرآنی", ("تفسیر", "علوم قرآنی", "شأن نزول", "تدبر")),
+        ("حدیث و سیره", ("حدیث", "روایت", "سیره", "اهل بیت", "پیامبر")),
+        ("دعا و مناجات", ("دعا", "مناجات", "ذکر", "زیارت")),
+        ("اخلاق و معارف اسلامی", ("اخلاق", "معارف", "فقه", "احکام", "عقاید")),
+        ("مداحی و محتوای مناسبتی", ("مداحی", "نماهنگ", "نوحه", "مولودی", "روضه", "کلیپ")),
+    ]
+    for label, terms in groups:
+        if any(term in text for term in terms):
+            return label
+    return "مطالب دینی و آموزشی"
+
+
 def main() -> int:
     token = os.environ.get("RUBIKA_BOT_TOKEN", "").strip()
     chat_id = os.environ.get("RUBIKA_CHANNEL_ID", "").strip()
@@ -308,7 +325,7 @@ def main() -> int:
     for entry in filtered[:max_posts]:
         message = (
             f"🎬 {entry['title']}\n\n"
-            f"📌 دسته: مداحی، کلیپ و محتوای مذهبی\n"
+            f"📌 دسته: {classify_category(entry)}\\n"
             f"📰 منبع: {entry['source']}\n"
             f"🔗 مشاهده محتوا: {entry['link']}\n\n"
             "اگر صاحب اثر هستید و تمایلی به انتشار پیوند ندارید، لطفاً اطلاع دهید."
