@@ -36,7 +36,7 @@ $('analyze').onclick=async()=>{if(!selected){$('status').textContent=t('needPhot
 const onlineAnalyzeHandler=$('analyze').onclick;
 async function offlineSurfaceCheck(file){
  const img=new Image(),url=URL.createObjectURL(file);
- const loaded=new Promise((ok,no)=>{img.onload=ok;img.onerror=no;img.src=url});await loaded;
+ const loaded=new Promise((ok,no)=>{img.onload=ok;img.onerror=()=>no(new Error('مرورگر نتوانست این فرمت عکس را بخواند؛ عکس را به JPG یا PNG تبدیل کن. / Browser could not read this image format; try JPG or PNG.'));img.src=url});try{await loaded}catch(err){URL.revokeObjectURL(url);throw err}
  const c=document.createElement('canvas'),s=Math.min(1,420/Math.max(img.width,img.height));
  c.width=Math.max(1,Math.round(img.width*s));c.height=Math.max(1,Math.round(img.height*s));
  const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0,c.width,c.height);
@@ -76,7 +76,7 @@ $('analyze').onclick=async()=>{
    $('report').textContent=lines.join('\n');$('result').style.display='block';$('status').textContent=fa?'بررسی محلی تمام شد.':'Offline inspection complete.';return;
   }
   await onlineAnalyzeHandler();return;
- }catch(e){$('status').textContent=(lang==='fa'?'خطا: ':'Error: ')+e.message}
+ }catch(e){$('status').textContent=(lang==='fa'?'خطا: ':'Error: ')+(e&&e.message?e.message:String(e||'خطای نامشخص / Unknown error'))}
  finally{btn.disabled=false}
 };
 
