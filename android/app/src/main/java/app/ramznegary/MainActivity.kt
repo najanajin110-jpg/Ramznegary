@@ -55,6 +55,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private data class ChatMessage(val sender: String, val text: String, val time: Long)
+
 private fun accountEmail(username: String) = username.trim().lowercase() + "@accounts.ramznegary.app"
 
 private suspend fun registerUsername(username: String, password: String): String = withContext(Dispatchers.IO) {
@@ -96,9 +98,9 @@ private fun RamznegaryApp() {
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var roomKey by remember { mutableStateOf("") }
-    var conversionInput by remember { mutableStateOf("") }
-    var conversionOutput by remember { mutableStateOf("") }
-    var conversionNotice by remember { mutableStateOf("") }
+    var messageDraft by remember { mutableStateOf("") }
+    val chatMessages = remember { mutableStateListOf<ChatMessage>() }
+    var chatNotice by remember { mutableStateOf("پس از اتصال، پیام‌ها را همین‌جا بنویس و بفرست.") }
     var signedIn by remember { mutableStateOf(false) }
         var busy by remember { mutableStateOf(false) }
     var activeRoom by remember { mutableStateOf(false) }
@@ -212,8 +214,9 @@ private fun RamznegaryApp() {
                                                 val sender = payload["sender"]?.toString()?.trim('"') ?: "مخاطب"
                                                 withContext(Dispatchers.Main) {
                                                     if (roomKey.trim() == keyForRoom) {
-                                                        conversionInput = code
-                                                        conversionNotice = "کد رمز‌شده از $sender دریافت شد؛ برای دیدن پیام، «تبدیل کد به پیام» را بزن."
+                                                        val plain = MessageCrypto.decryptFromCode(code, keyForRoom)
+                                                        chatMessages.add(ChatMessage(sender, plain, System.currentTimeMillis()))
+                                                        chatNotice = "پیام رمزگشایی شد و دریافت شد."
                                                     }
                                                 }
                                             }
@@ -224,7 +227,8 @@ private fun RamznegaryApp() {
                                         newChannel.subscribe(blockUntilSubscribed = true)
                                     }
                                     activeRoom = true
-                                    notice = if (chatMode == "direct") "به اتاق دونفره متصل شدی. حالا متن را به کد تبدیل کن و برای طرف مقابل بفرست." else "به اتاق گروهی متصل شدی. اعضای گروه با همین کلید و همین حالت متصل شوند."
+                                    chatMessages.clear()
+                                    notice = if (chatMode == "direct") "به گفت‌وگوی دونفره متصل شدی. پیام‌ها خودکار رمزنگاری و ارسال می‌شوند." else "به گفت‌وگوی گروهی متصل شدی. اعضا با همین کلید و همین حالت متصل شوند."
                                 } catch (e: Exception) {
                                     channel?.let { runCatching { supabase.realtime.removeChannel(it) } }
                                     channel = null
@@ -274,23 +278,40 @@ private fun RamznegaryApp() {
 
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("تبدیل پیام به کد / تبدیل کد به پیام", style = MaterialTheme.typography.titleMedium, color = Color.White)
-                            Text("برای ارسال، متن را بنویس و «تبدیل پیام به کد» را بزن؛ خروجی را کپی و برای طرف مقابل بفرست. برای دریافت، کد را در کادر بالا وارد کن و «تبدیل کد به پیام» را بزن.", color = Color(0xFFB8C6E8), style = MaterialTheme.typography.bodySmall)
-                            OutlinedTextField(value = conversionInput, onValueChange = { conversionInput = it }, label = { Text("متن پیام یا کد رمز‌شده RZ1") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(modifier = Modifier.weight(1f), enabled = roomKey.isNotBlank() && conversionInput.isNotBlank(), onClick = {
-                                    runCatching { MessageCrypto.encryptToCode(conversionInput, roomKey) }.onSuccess { conversionOutput = it; conversionNotice = "پیام به کد رمز‌شده تبدیل شد." }.onFailure { conversionNotice = it.message ?: "تبدیل پیام ناموفق بود." }
-                                }) { Text("تبدیل پیام به کد") }
-                                OutlinedButton(modifier = Modifier.weight(1f), enabled = roomKey.isNotBlank() && conversionInput.isNotBlank(), onClick = {
-                                    runCatching { MessageCrypto.decryptFromCode(conversionInput.trim(), roomKey) }.onSuccess { conversionOutput = it; conversionNotice = "کد با موفقیت به پیام تبدیل شد." }.onFailure { conversionNotice = "رمزگشایی نشد؛ کد و کلید را بررسی کن." }
-                                }) { Text("تبدیل کد به پیام") }
+                            Text("گفت‌وگوی رمزنگاری‌شده", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                            Text(if (activeRoom) "اتصال برقرار است؛ متن پیام فقط پس از رمزگشایی روی دستگاه گیرنده نمایش داده می‌شود." else "برای شروع گفتگو ابتدا کلید مشترک را وارد و اتصال را بزن.", color = Color(0xFFB8C6E8), style = MaterialTheme.typography.bodySmall)
+                            if (chatMessages.isEmpty()) Text("هنوز پیامی در این نشست دریافت یا ارسال نشده است.", color = Color(0xFF9EACCE))
+                            chatMessages.takeLast(60).forEach { item ->
+                                Surface(color = if (item.sender == username) Color(0xFF203F88) else Color(0xFF25324E), shape = MaterialTheme.shapes.large) {
+                                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                                        Text(item.sender, color = Color(0xFFB8C6E8), style = MaterialTheme.typography.labelSmall)
+                                        Text(item.text, color = Color.White)
+                                    }
+                                }
                             }
-                            Text("خروجی", color = Color.White)
-                            OutlinedTextField(value = conversionOutput, onValueChange = { conversionOutput = it }, modifier = Modifier.fillMaxWidth(), minLines = 3, readOnly = true)
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(modifier = Modifier.weight(1f), enabled = conversionOutput.isNotBlank(), onClick = { clipboard.setText(AnnotatedString(conversionOutput)); conversionNotice = "خروجی کپی شد." }) { Text("کپی خروجی") }
-                            }
-                            Text(conversionNotice, color = Color(0xFFB8C6E8), style = MaterialTheme.typography.bodySmall)
+                            OutlinedTextField(value = messageDraft, onValueChange = { messageDraft = it }, label = { Text("پیام خود را بنویس...") }, modifier = Modifier.fillMaxWidth(), minLines = 2, enabled = activeRoom)
+                            Button(modifier = Modifier.fillMaxWidth(), enabled = activeRoom && messageDraft.isNotBlank() && !busy, onClick = {
+                                val plain = messageDraft.trim()
+                                val activeChannel = channel
+                                val activeKey = roomKey.trim()
+                                if (activeChannel == null) { chatNotice = "ابتدا به اتاق وصل شو." }
+                                else {
+                                    scope.launch {
+                                        busy = true
+                                        try {
+                                            val encryptedCode = MessageCrypto.encryptToCode(plain, activeKey)
+                                            val payload = JsonObject(mapOf("code" to JsonPrimitive(encryptedCode), "sender" to JsonPrimitive(username)))
+                                            activeChannel.broadcast("manual_code", payload)
+                                            chatMessages.add(ChatMessage(username, plain, System.currentTimeMillis()))
+                                            messageDraft = ""
+                                            chatNotice = "پیام رمزنگاری و ارسال شد."
+                                        } catch (e: Exception) {
+                                            chatNotice = e.message ?: "ارسال پیام انجام نشد."
+                                        } finally { busy = false }
+                                    }
+                                }
+                            }) { Text(if (busy) "در حال ارسال..." else "ارسال پیام") }
+                            Text(chatNotice, color = Color(0xFFB8C6E8), style = MaterialTheme.typography.bodySmall)
                         }
                     }
 
@@ -395,7 +416,7 @@ private fun RamznegaryApp() {
 
                 HorizontalDivider(color = Color(0xFF34415F))
                 Text(notice, color = Color(0xFFB8C6E8))
-                Text("کدها با رمزنگاری AES-GCM و کلید مشترک ساخته می‌شوند. کپی و ارسال دستی کد مستقل از اتصال زنده است؛ دکمه اتصال برای حضور در اتاق مشترک استفاده می‌شود. اتصال و امنیت باید روی دو دستگاه واقعی آزمایش شوند.", color = Color(0xFFFFC58A), style = MaterialTheme.typography.bodySmall)
+                Text("پیام‌های متنی با AES-GCM و کلید مشترک رمزنگاری می‌شوند و از طریق اتصال زنده ارسال می‌شوند. این نسخه هنوز تاریخچه دائمی پیام‌ها ندارد و ارتباط باید روی دو دستگاه واقعی آزمایش شود.", color = Color(0xFFFFC58A), style = MaterialTheme.typography.bodySmall)
             }
         }
     }
