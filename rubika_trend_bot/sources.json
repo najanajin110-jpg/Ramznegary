@@ -1,0 +1,22 @@
+{
+  "keywords": [
+    "مداحی",
+    "نماهنگ",
+    "مولودی",
+    "روضه",
+    "محرم",
+    "اربعین",
+    "اهل بیت",
+    "کلیپ مذهبی",
+    "نوحه"
+  ],
+  "exclude_keywords": [],
+  "max_age_hours": 72,
+  "max_posts_per_run": 5,
+  "feeds": [
+    {
+      "name": "فید خبری نمونه - جایگزین شود",
+      "url": "https://example.com/feed.xml"
+    }
+  ]
+}
