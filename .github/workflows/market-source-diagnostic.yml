@@ -5,7 +5,7 @@ on:
       - ".github/workflows/market-source-diagnostic.yml"
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   inspect:
     runs-on: ubuntu-latest
@@ -17,53 +17,111 @@ jobs:
       - name: Inspect TSE public sources
         run: |
           python -m pip install --quiet requests pandas openpyxl xlrd
+          mkdir -p stock-watcher/data
           python - <<'PY'
-          import requests, io, json
+          import requests, io, json, os
           from datetime import datetime, timezone
-          headers = {"User-Agent":"Mozilla/5.0 (compatible; MarketDataDiagnostic/1.0)", "Accept":"application/json,application/vnd.ms-excel,*/*"}
-          urls = {
-            "webgw_cash":"https://webgw.tse.ir/InstrumentProvider/api/v1/MarketWatch/MarketWatchCash/fa",
-            "webgw_summary":"https://webgw.tse.ir/InstrumentProvider/api/v1/Instrument/MarketSummary/fa",
-            "legacy_excel":"https://old.tsetmc.com/tsev2/excel/MarketWatchPlus.aspx?d=0",
-            "cdn_marketwatch":"https://cdn.tsetmc.com/api/ClosingPrice/GetMarketWatch?market=0&industrialGroup=&paperTypes%5B0%5D=1&paperTypes%5B1%5D=2&paperTypes%5B2%5D=3&paperTypes%5B3%5D=4&paperTypes%5B4%5D=5&paperTypes%5B5%5D=6&paperTypes%5B6%5D=7&paperTypes%5B7%5D=8&paperTypes%5B8%5D=9&showTraded=false&withBestLimits=false&hEven=0&RefID=0"
+          import pandas as pd
+
+          headers = {
+              "User-Agent": "Mozilla/5.0 (compatible; MarketDataDiagnostic/1.1)",
+              "Accept": "application/json,application/vnd.ms-excel,*/*"
           }
+          urls = {
+              "webgw_cash": "https://webgw.tse.ir/InstrumentProvider/api/v1/MarketWatch/MarketWatchCash/fa",
+              "webgw_summary": "https://webgw.tse.ir/InstrumentProvider/api/v1/Instrument/MarketSummary/fa",
+              "legacy_excel": "https://old.tsetmc.com/tsev2/excel/MarketWatchPlus.aspx?d=0",
+              "cdn_marketwatch": "https://cdn.tsetmc.com/api/ClosingPrice/GetMarketWatch?market=0&industrialGroup=&paperTypes%5B0%5D=1&paperTypes%5B1%5D=2&paperTypes%5B2%5D=3&paperTypes%5B3%5D=4&paperTypes%5B4%5D=5&paperTypes%5B5%5D=6&paperTypes%5B6%5D=7&paperTypes%5B7%5D=8&paperTypes%5B8%5D=9&showTraded=false&withBestLimits=false&hEven=0&RefID=0"
+          }
+          report = {
+              "checkedAt": datetime.now(timezone.utc).isoformat(),
+              "runner": "GitHub Actions ubuntu-latest",
+              "sources": {}
+          }
+
           for name, url in urls.items():
-            try:
-              r = requests.get(url, headers=headers, timeout=18)
-              print("\\nSOURCE", name, "HTTP", r.status_code, "TYPE", r.headers.get("content-type"), "BYTES", len(r.content))
-              if name == "legacy_excel" and r.ok:
-                print("MAGIC", repr(r.content[:16]))
-                import pandas as pd
-                parsed = False
-                for engine in ("xlrd", "openpyxl"):
-                  try:
-                    book = pd.ExcelFile(io.BytesIO(r.content), engine=engine)
-                    print("ENGINE", engine, "SHEETS", book.sheet_names)
-                    df = pd.read_excel(book, sheet_name=0, nrows=4)
-                    print("COLUMNS", json.dumps([str(c) for c in df.columns], ensure_ascii=False))
-                    print("ROWS", df.head(3).to_json(orient="records", force_ascii=False))
-                    parsed = True
-                    break
-                  except Exception as e:
-                    print("PARSE_ATTEMPT", engine, type(e).__name__, str(e)[:240])
-                print("PARSED", parsed)
-              elif r.ok:
-                try:
-                  data = r.json()
-                  if isinstance(data, dict):
-                    print("KEYS", list(data.keys())[:30])
-                    items = data.get("Items") or data.get("items") or data.get("marketwatch") or data.get("marketSummary") or []
+              item = {"url": url}
+              try:
+                  response = requests.get(url, headers=headers, timeout=22)
+                  item.update({
+                      "httpStatus": response.status_code,
+                      "contentType": response.headers.get("content-type"),
+                      "bytes": len(response.content)
+                  })
+                  if not response.ok:
+                      item["error"] = "HTTP response was not successful"
+                      item["bodyPreview"] = response.text[:350]
+                  elif name == "legacy_excel":
+                      item["magicBytesHex"] = response.content[:12].hex()
+                      parsed = False
+                      errors = []
+                      for engine in ("xlrd", "openpyxl"):
+                          try:
+                              workbook = pd.ExcelFile(io.BytesIO(response.content), engine=engine)
+                              frame = pd.read_excel(workbook, sheet_name=0, nrows=5)
+                              item["parser"] = engine
+                              item["sheets"] = workbook.sheet_names[:12]
+                              item["columns"] = [str(column) for column in frame.columns]
+                              item["sampleRows"] = json.loads(frame.head(3).to_json(orient="records", force_ascii=False))
+                              item["rowCountSample"] = len(frame)
+                              parsed = True
+                              break
+                          except Exception as exc:
+                              errors.append(engine + ": " + str(exc)[:180])
+                      item["parsedAsSpreadsheet"] = parsed
+                      if not parsed:
+                          item["parseErrors"] = errors
+                          item["bodyPreview"] = response.text[:350] if "text" in (response.headers.get("content-type") or "") else None
                   else:
-                    items = data
-                  print("COUNT", len(items) if isinstance(items, list) else "not-list")
-                  if isinstance(items, list) and items:
-                    print("SAMPLE", json.dumps(items[0], ensure_ascii=False)[:2200])
-                  elif isinstance(data, dict):
-                    print("BODY", json.dumps(data, ensure_ascii=False)[:1200])
-                except Exception:
-                  print("BODY_PREFIX", r.text[:600])
-              else:
-                print("BODY_PREFIX", r.text[:500])
-            except Exception as e:
-              print("SOURCE_ERROR", name, type(e).__name__, str(e)[:300])
+                      try:
+                          data = response.json()
+                          item["jsonType"] = type(data).__name__
+                          if isinstance(data, dict):
+                              item["topLevelKeys"] = list(data.keys())[:40]
+                              candidates = []
+                              for key, value in data.items():
+                                  if isinstance(value, list):
+                                      candidates.append((key, value))
+                              if candidates:
+                                  key, values = max(candidates, key=lambda pair: len(pair[1]))
+                                  item["arrayKey"] = key
+                                  item["itemCount"] = len(values)
+                                  item["sampleItem"] = values[0] if values else None
+                              else:
+                                  item["bodyPreview"] = json.dumps(data, ensure_ascii=False)[:900]
+                          elif isinstance(data, list):
+                              item["itemCount"] = len(data)
+                              item["sampleItem"] = data[0] if data else None
+                          else:
+                              item["bodyPreview"] = str(data)[:500]
+                      except Exception:
+                          item["bodyPreview"] = response.text[:700]
+              except Exception as exc:
+                  item["error"] = type(exc).__name__ + ": " + str(exc)[:300]
+              report["sources"][name] = item
+
+          report["hasUsableSource"] = any(
+              (source.get("itemCount", 0) or 0) > 0 or source.get("parsedAsSpreadsheet")
+              for source in report["sources"].values()
+          )
+          with open("stock-watcher/data/diagnostics.json", "w", encoding="utf-8") as file:
+              json.dump(report, file, ensure_ascii=False, indent=2)
+          print(json.dumps(report, ensure_ascii=False, indent=2))
           PY
+      - name: Publish report to repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add stock-watcher/data/diagnostics.json
+          if git diff --cached --quiet; then
+            echo "Diagnostic report unchanged"
+          else
+            git commit -m "Update public market source diagnostic report"
+            git push
+          fi
+      - name: Upload diagnostic report
+        uses: actions/upload-artifact@v4
+        with:
+          name: market-source-diagnostics
+          path: stock-watcher/data/diagnostics.json
+          retention-days: 14
