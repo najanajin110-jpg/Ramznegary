@@ -16,7 +16,7 @@ table{width:100%;border-collapse:collapse;min-width:760px}th,td{text-align:right
 @media(max-width:520px){.wrap{padding:14px 10px}.detail-grid{grid-template-columns:repeat(2,1fr)}.cards{grid-template-columns:1fr}h1{font-size:22px}}
 </style></head>
 <body><main class="wrap">
-<header><div><div class="brand">◈ <span>دیده‌بان</span> بازار</div><div class="sub">نمای بازار · دیده‌بان · جزئیات نماد · تحلیل میان‌مدت</div></div><div class="pill">نسخه آزمایشی · بدون داده زنده</div></header>
+<header><div><div class="brand">◈ <span>دیده‌بان</span> بازار</div><div class="sub">نمای بازار · دیده‌بان · جزئیات نماد · تحلیل میان‌مدت</div></div><div class="pill" id="connectionStatus">در حال بررسی اتصال داده…</div></header>
 <h1>نمای بازار سرمایه ایران</h1><p class="intro">چیدمان بر اساس بخش‌های اصلی ایزی‌تریدر مفید؛ با تفکیک فهرست نمادها، نمای بازار و جزئیات هر نماد.</p>
 <div class="layout">
 <aside class="side">
@@ -25,18 +25,18 @@ table{width:100%;border-collapse:collapse;min-width:760px}th,td{text-align:right
 <div class="main">
 <section id="market" class="view">
 <div class="tiles">
-<div class="tile"><small>نمادهای نمونه در فهرست</small><b id="total">۸</b><span class="muted">فهرست کامل بازار نیست</span></div>
-<div class="tile"><small>وضعیت شاخص کل</small><b>—</b><span class="muted">نیازمند اتصال داده</span></div>
+<div class="tile"><small>نمادهای دریافت‌شده</small><b id="total">—</b><span class="muted" id="listMeta">در انتظار منبع بازار</span></div>
+<div class="tile"><small>شاخص کل</small><b id="indexValue">—</b><span class="muted" id="indexChange">داده هنوز دریافت نشده</span></div>
 <div class="tile"><small>ارزش معاملات</small><b>—</b><span class="muted">نیازمند اتصال داده</span></div>
-<div class="tile"><small>آخرین به‌روزرسانی</small><b>—</b><span class="muted">داده زنده متصل نیست</span></div>
+<div class="tile"><small>آخرین دریافت موفق</small><b id="lastUpdate">—</b><span class="muted" id="freshness">هنوز داده‌ای دریافت نشده</span></div>
 </div>
-<div class="panel"><div class="section-head"><h2>نمای کلی بازار</h2><span class="tag wait">داده بازار دریافت نشده</span></div><div class="cards" style="margin-top:12px">
+<div class="panel"><div class="section-head"><h2>نمای کلی بازار</h2><span class="tag wait" id="marketStatus">در انتظار اتصال</span></div><div class="cards" style="margin-top:12px">
 <div class="stock"><strong>بورس</strong><p class="muted">شاخص، ارزش و حجم معاملات پس از اتصال منبع معتبر نمایش داده می‌شود.</p></div>
 <div class="stock"><strong>فرابورس</strong><p class="muted">وضعیت شاخص و نمادهای فرابورسی در این بخش قرار می‌گیرد.</p></div>
 <div class="stock"><strong>بیشترین‌ها</strong><p class="muted">بیشترین افزایش، کاهش، حجم و ارزش معاملات؛ بدون رتبه‌سازی ساختگی.</p></div></div></div>
 </section>
 <section id="watch" class="view hidden">
-<div class="panel"><div class="section-head"><h2>دیده‌بان نمادها</h2><div class="tools"><input id="search" placeholder="جست‌وجوی نماد یا شرکت…"><select id="marketFilter"><option value="all">همه بازارها</option><option>بورس</option><option>فرابورس</option></select><select id="industryFilter"><option value="all">همه صنایع</option><option>فلزات اساسی</option><option>بانک</option><option>پالایشی</option><option>خودرو</option><option>پتروشیمی</option></select></div></div>
+<div class="panel"><div class="section-head"><h2>دیده‌بان نمادها</h2><div class="tools"><button class="nav" id="refreshBtn" type="button">به‌روزرسانی داده</button><input id="search" placeholder="جست‌وجوی نماد یا شرکت…"><select id="marketFilter"><option value="all">همه بازارها</option><option>بورس</option><option>فرابورس</option></select><select id="industryFilter"><option value="all">همه صنایع</option><option>فلزات اساسی</option><option>بانک</option><option>پالایشی</option><option>خودرو</option><option>پتروشیمی</option></select></div></div>
 <div class="scroll"><table><thead><tr><th>نماد / شرکت</th><th>بازار</th><th>صنعت</th><th>آخرین قیمت</th><th>تغییر روز</th><th>روند میان‌مدت</th><th>ارزیابی</th></tr></thead><tbody id="rows"></tbody></table></div></div>
 </section>
 <section id="detail" class="view hidden">
@@ -47,11 +47,11 @@ table{width:100%;border-collapse:collapse;min-width:760px}th,td{text-align:right
 <section id="industry" class="view hidden"><div class="panel"><h2>نمای صنایع</h2><div class="cards" style="margin-top:12px" id="industryCards"></div></div></section>
 <section id="depth" class="view hidden"><div class="panel"><div class="section-head"><h2>عمق بازار و مظنه‌ها</h2><span class="tag wait">داده سفارش‌ها متصل نیست</span></div><div class="detail-grid"><div class="detail"><small>بهترین قیمت خرید</small><b>—</b></div><div class="detail"><small>بهترین قیمت فروش</small><b>—</b></div><div class="detail"><small>حجم سفارش‌های خرید</small><b>—</b></div><div class="detail"><small>حجم سفارش‌های فروش</small><b>—</b></div></div><div class="chart">نمودار عمق تجمعی و غیرتجمعی پس از اتصال داده سفارش‌ها نمایش داده می‌شود</div></div></section>
 </div></div>
-<div class="note"><b>وضعیت فعلی:</b> این نسخه فقط رابط کاربری است. قیمت، شاخص، روند، امتیاز تکنیکال/بنیادی و سفارش‌های خریدوفروش عمداً خالی‌اند تا عدد یا سیگنال ساختگی نشان داده نشود. نمادهای جدول صرفاً چند نمونه شناخته‌شده‌اند و هنوز فهرست کامل بورس و فرابورس نیستند. برای تکمیل فهرست و تحلیل واقعی، باید منبع داده مجاز و به‌روز به پروژه متصل شود. این داشبورد ابزار آموزشی است، نه توصیه خرید یا فروش و نه سامانه ثبت سفارش.</div>
+<div class="note"><b>شفافیت داده:</b> داشبورد فقط داده عمومی و خواندنی بازار را از مسیر عمومی TSETMC درخواست می‌کند؛ اتصال حساب مفید، ورود، پرتفوی خصوصی و ثبت سفارش ندارد. این API رسمیِ مستند برای توسعه‌دهندگان نیست و ممکن است به‌دلیل محدودیت شبکه، CORS یا تغییر سرویس در دسترس نباشد. زمان آخرین دریافت و خطای اتصال نمایش داده می‌شود. در صورت قطع منبع، داده قبلی به‌عنوان زنده معرفی نمی‌شود. این صفحه ابزار آموزشی و اطلاعاتی است و سیگنال خریدوفروش تولید نمی‌کند.</div>
 <div class="foot">الهام از ساختار عمومی ایزی‌تریدر؛ مستقل از کارگزاری مفید · بدون اتصال به حساب کارگزاری</div>
 </main>
 <script>
-const symbols=[
+const seedSymbols=[
 {symbol:"فملی",name:"ملی صنایع مس ایران",market:"بورس",industry:"فلزات اساسی"},
 {symbol:"فولاد",name:"فولاد مبارکه اصفهان",market:"بورس",industry:"فلزات اساسی"},
 {symbol:"وبملت",name:"بانک ملت",market:"بورس",industry:"بانک"},
@@ -61,12 +61,69 @@ const symbols=[
 {symbol:"خساپا",name:"سایپا",market:"بورس",industry:"خودرو"},
 {symbol:"فارس",name:"صنایع پتروشیمی خلیج فارس",market:"بورس",industry:"پتروشیمی"}
 ];
+let symbols=[...seedSymbols], liveData=false, lastSuccessfulAt=null;
 const $=id=>document.getElementById(id);
-function drawRows(){const q=$("search").value.trim().toLowerCase(),m=$("marketFilter").value,i=$("industryFilter").value;const filtered=symbols.filter(x=>(x.symbol+x.name).toLowerCase().includes(q)&&(m==="all"||x.market===m)&&(i==="all"||x.industry===i));$("rows").innerHTML=filtered.map(x=>'<tr data-symbol="'+x.symbol+'"><td><span class="symbol">'+x.symbol+'</span><br><span class="company">'+x.name+'</span></td><td>'+x.market+'</td><td>'+x.industry+'</td><td>—</td><td>—</td><td><span class="tag">داده لازم است</span></td><td><span class="tag wait">ارزیابی نشده</span></td></tr>').join("")||'<tr><td colspan="7">نمادی پیدا نشد.</td></tr>';document.querySelectorAll("#rows tr[data-symbol]").forEach(tr=>tr.addEventListener("click",()=>selectSymbol(tr.dataset.symbol)));}
-function selectSymbol(sym){const x=symbols.find(v=>v.symbol===sym);if(!x)return;$("detailTitle").textContent="جزئیات نماد: "+x.symbol;$("detailSub").textContent=x.name+" · "+x.market+" · "+x.industry;showTab("detail");}
-function showTab(tab){document.querySelectorAll(".view").forEach(v=>v.classList.toggle("hidden",v.id!==tab));document.querySelectorAll(".nav").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));}
-document.querySelectorAll(".nav").forEach(b=>b.addEventListener("click",()=>showTab(b.dataset.tab)));
+const fmt=n=>Number.isFinite(Number(n))?new Intl.NumberFormat("fa-IR",{maximumFractionDigits:2}).format(Number(n)):"—";
+const pick=(o,keys)=>{for(const k of keys){if(o&&o[k]!==undefined&&o[k]!==null&&o[k]!=="")return o[k]}return null};
+function normalizeRows(payload){
+ let a=payload?.marketwatch||payload?.marketWatch||payload?.marketWatchList||payload?.data||payload;
+ if(!Array.isArray(a)) return [];
+ return a.map(x=>{
+  const ins=x.instrument||x.Instrument||x, cp=x.closingPriceInfo||x.closingPrice||x;
+  const symbol=pick(ins,["lVal18AFC","symbol","Symbol","instrumentName","lVal18"]);
+  const name=pick(ins,["lVal30","name","Name","instrumentTitle"])||symbol;
+  if(!symbol||!name)return null;
+  const last=Number(pick(cp,["pDrCotVal","pl","lastPrice","last"]))||null;
+  const close=Number(pick(cp,["pClosing","pc","closePrice","closingPrice"]))||last;
+  const yesterday=Number(pick(cp,["priceYesterday","py","yesterdayPrice"]))||null;
+  const pct=yesterday&&close?((close-yesterday)/yesterday)*100:null;
+  const flow=Number(pick(ins,["flow","market","marketCode"]));
+  return {symbol:String(symbol),name:String(name),market:flow===2?"فرابورس":flow===1?"بورس":flow===4?"بازار پایه":"بازار سرمایه",industry:"—",last,close,pct,volume:pick(cp,["qTotTran5J","volume","tradeVolume"]),value:pick(cp,["qTotCap","value","tradeValue"])};
+ }).filter(Boolean);
+}
+function drawRows(){
+ const q=$("search").value.trim().toLowerCase(),m=$("marketFilter").value,i=$("industryFilter").value;
+ const filtered=symbols.filter(x=>(x.symbol+x.name).toLowerCase().includes(q)&&(m==="all"||x.market===m)&&(i==="all"||x.industry===i));
+ $("rows").innerHTML=filtered.map(x=>'<tr data-symbol="'+x.symbol+'"><td><span class="symbol">'+x.symbol+'</span><br><span class="company">'+x.name+'</span></td><td>'+x.market+'</td><td>'+x.industry+'</td><td>'+fmt(x.last||x.close)+'</td><td>'+(x.pct===null||x.pct===undefined?'—':fmt(x.pct)+'٪')+'</td><td><span class="tag">تاریخچه لازم است</span></td><td><span class="tag wait">بدون ارزیابی</span></td></tr>').join("")||'<tr><td colspan="7">نمادی پیدا نشد.</td></tr>';
+ document.querySelectorAll("#rows tr[data-symbol]").forEach(tr=>tr.addEventListener("click",()=>selectSymbol(tr.dataset.symbol)));
+ $("total").textContent=fmt(symbols.length); $("listMeta").textContent=liveData?"داده عمومی دریافت شده":"فهرست نمونه؛ اتصال ناموفق";
+}
+function selectSymbol(sym){
+ const x=symbols.find(v=>v.symbol===sym);if(!x)return;
+ $("detailTitle").textContent="جزئیات نماد: "+x.symbol;
+ $("detailSub").textContent=x.name+" · "+x.market+" · "+x.industry;
+ const vals=document.querySelectorAll("#detail .detail b");
+ if(vals.length>=8){vals[0].textContent=fmt(x.last||x.close);vals[1].textContent=x.pct==null?"—":fmt(x.pct)+"٪";vals[2].textContent=fmt(x.volume);vals[3].textContent=fmt(x.value);}
+ showTab("detail");
+}
+function showTab(tab){document.querySelectorAll(".view").forEach(v=>v.classList.toggle("hidden",v.id!==tab));document.querySelectorAll(".nav[data-tab]").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));}
+document.querySelectorAll(".nav[data-tab]").forEach(b=>b.addEventListener("click",()=>showTab(b.dataset.tab)));
 ["search","marketFilter","industryFilter"].forEach(id=>$(id).addEventListener(id==="search"?"input":"change",drawRows));
-$("industryCards").innerHTML=["فلزات اساسی","بانک","پالایشی","خودرو","پتروشیمی"].map(n=>'<div class="stock"><strong>'+n+'</strong><p class="muted">'+symbols.filter(x=>x.industry===n).map(x=>x.symbol).join("، ")+'</p><span class="tag wait">اطلاعات صنعت نیازمند داده است</span></div>').join("");
-drawRows();
+$("industryCards").innerHTML=["فلزات اساسی","بانک","پالایشی","خودرو","پتروشیمی"].map(n=>'<div class="stock"><strong>'+n+'</strong><p class="muted">'+seedSymbols.filter(x=>x.industry===n).map(x=>x.symbol).join("، ")+'</p><span class="tag wait">اطلاعات صنعت نیازمند داده است</span></div>').join("");
+async function refreshMarket(){
+ const status=$("connectionStatus"),marketStatus=$("marketStatus"),btn=$("refreshBtn");
+ status.textContent="در حال دریافت داده…";marketStatus.textContent="در حال بررسی منبع";if(btn)btn.disabled=true;
+ const url="https://cdn.tsetmc.com/api/ClosingPrice/GetMarketWatch?market=0&paperTypes[0]=1&paperTypes[1]=2&paperTypes[2]=3&paperTypes[3]=4&paperTypes[4]=5&paperTypes[5]=6&paperTypes[6]=7&paperTypes[7]=8&paperTypes[8]=9&withBestLimits=false&hEven=0&RefID=0";
+ try{
+  const res=await fetch(url,{cache:"no-store",headers:{"Accept":"application/json"}});
+  if(!res.ok)throw new Error("HTTP "+res.status);
+  const payload=await res.json(), rows=normalizeRows(payload);
+  if(!rows.length)throw new Error("پاسخ منبع خالی یا با ساختار ناشناخته بود");
+  symbols=rows;liveData=true;lastSuccessfulAt=new Date();
+  status.textContent="داده عمومی دریافت شد";marketStatus.textContent="داده دریافت شد";
+  $("lastUpdate").textContent=lastSuccessfulAt.toLocaleTimeString("fa-IR");
+  $("freshness").textContent="زمان دریافت از منبع عمومی";
+  $("listMeta").textContent="فهرست ابزارهای بازگشتی از TSETMC؛ نوع ابزار نیازمند پالایش";
+  drawRows();
+ }catch(err){
+  liveData=false;symbols=[...seedSymbols];
+  status.textContent="اتصال داده ناموفق";marketStatus.textContent="منبع در دسترس نیست";
+  $("freshness").textContent="اتصال برقرار نشد؛ قیمت زنده نداریم";
+  $("listMeta").textContent="فقط نمادهای نمونه، بدون قیمت";
+  $("lastUpdate").textContent="—";drawRows();
+  console.warn("TSETMC data connection failed:",err);
+ }finally{if(btn)btn.disabled=false;}
+}
+$("refreshBtn").addEventListener("click",refreshMarket);
+drawRows();refreshMarket();
 </script></body></html>
