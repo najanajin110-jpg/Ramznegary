@@ -187,9 +187,12 @@ private fun RamznegaryApp() {
                                     supabase.realtime.setAuth()
                                     val newChannel = supabase.realtime.channel(roomTopic(keyForRoom, chatMode)) {
                                         isPrivate = true
+                                        broadcast {
+                                            acknowledgeBroadcasts = true
+                                        }
                                     }
                                     channel = newChannel
-                                    receiveJob = launch {
+                                    receiveJob = scope.launch {
                                         newChannel.broadcastFlow<JsonObject>("manual_code").collect { payload ->
                                             runCatching {
                                                 val code = payload["code"]?.toString()?.trim('"') ?: return@runCatching
