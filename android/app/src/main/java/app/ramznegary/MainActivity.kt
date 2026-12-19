@@ -348,7 +348,7 @@ private fun RamznegaryApp() {
                                 )
                             }
                             LazyColumn(
-                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                modifier = Modifier.weight(1f).fillMaxWidth().heightIn(min = 120.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 if (visibleMessages.isEmpty()) {
@@ -378,53 +378,59 @@ private fun RamznegaryApp() {
                                     }
                                 }
                             }
-                            OutlinedTextField(
-                                value = messageDraft,
-                                onValueChange = { messageDraft = it },
+                            Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                label = { Text("پیام بنویس...") },
-                                enabled = activeRoom,
-                                minLines = 1,
-                                maxLines = 4
-                            )
-                            Button(
-                                modifier = Modifier.fillMaxWidth(),
-                                enabled = activeRoom && messageDraft.isNotBlank() && !busy,
-                                onClick = {
-                                    val plain = messageDraft.trim()
-                                    val rid = activeRoomId
-                                    val uid = currentUserId
-                                    val key = roomKey.trim()
-                                    if (rid != null && uid != null) {
-                                        scope.launch {
-                                            busy = true
-                                            try {
-                                                val encrypted = MessageCrypto.encryptToCode(plain, key)
-                                                val messageId = UUID.randomUUID().toString()
-                                                val createdAt = Instant.now().toString()
-                                                supabase.from("chat_messages").insert(
-                                                    JsonObject(mapOf(
-                                                        "id" to JsonPrimitive(messageId),
-                                                        "room_id" to JsonPrimitive(rid),
-                                                        "sender_id" to JsonPrimitive(uid),
-                                                        "ciphertext" to JsonPrimitive(encrypted),
-                                                        "created_at" to JsonPrimitive(createdAt)
-                                                    ))
-                                                )
-                                                chatMessages.add(
-                                                    ChatMessage(messageId, uid, "من", plain, "ارسال‌شده ✓")
-                                                )
-                                                messageDraft = ""
-                                                chatNotice = "پیام در صندوق امن ذخیره شد؛ منتظر دریافت مخاطب است."
-                                            } catch (e: Exception) {
-                                                chatNotice = "ارسال ناموفق بود: ${e.message ?: "خطای نامشخص"}"
-                                            } finally {
-                                                busy = false
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = messageDraft,
+                                    onValueChange = { messageDraft = it },
+                                    modifier = Modifier.weight(1f).heightIn(min = 56.dp, max = 112.dp),
+                                    label = { Text("پیام بنویس...") },
+                                    enabled = activeRoom,
+                                    minLines = 1,
+                                    maxLines = 3
+                                )
+                                Button(
+                                    modifier = Modifier.height(56.dp),
+                                    enabled = activeRoom && messageDraft.isNotBlank() && !busy,
+                                    onClick = {
+                                        val plain = messageDraft.trim()
+                                        val rid = activeRoomId
+                                        val uid = currentUserId
+                                        val key = roomKey.trim()
+                                        if (rid != null && uid != null) {
+                                            scope.launch {
+                                                busy = true
+                                                try {
+                                                    val encrypted = MessageCrypto.encryptToCode(plain, key)
+                                                    val messageId = UUID.randomUUID().toString()
+                                                    val createdAt = Instant.now().toString()
+                                                    supabase.from("chat_messages").insert(
+                                                        JsonObject(mapOf(
+                                                            "id" to JsonPrimitive(messageId),
+                                                            "room_id" to JsonPrimitive(rid),
+                                                            "sender_id" to JsonPrimitive(uid),
+                                                            "ciphertext" to JsonPrimitive(encrypted),
+                                                            "created_at" to JsonPrimitive(createdAt)
+                                                        ))
+                                                    )
+                                                    chatMessages.add(
+                                                        ChatMessage(messageId, uid, "من", plain, "ارسال‌شده ✓")
+                                                    )
+                                                    messageDraft = ""
+                                                    chatNotice = "پیام در صندوق امن ذخیره شد؛ منتظر دریافت مخاطب است."
+                                                } catch (e: Exception) {
+                                                    chatNotice = "ارسال ناموفق بود: ${e.message ?: "خطای نامشخص"}"
+                                                } finally {
+                                                    busy = false
+                                                }
                                             }
                                         }
                                     }
-                                }
-                            ) { Text(if (busy) "در حال ارسال..." else "ارسال") }
+                                ) { Text(if (busy) "..." else "ارسال") }
+                            }
                             Text(chatNotice, color = Color(0xFFB8C6E8), style = MaterialTheme.typography.bodySmall)
                         }
                     }
