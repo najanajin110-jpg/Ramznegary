@@ -15,8 +15,8 @@
   "max_posts_per_run": 5,
   "feeds": [
     {
-      "name": "فید خبری نمونه - جایگزین شود",
-      "url": "https://example.com/feed.xml"
+      "name": "کانال رسمی عقیق",
+      "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCI47jrBArAoc8cCtJpv6qTw"
     }
   ]
 }
