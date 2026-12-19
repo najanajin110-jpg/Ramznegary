@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Hourly RSS discovery and publishing bot for a Rubika channel.
+
+The bot shares source links and short descriptions; it does not download or
+re-upload third-party media. Only add feeds you are allowed to monitor/share.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import sys
+import time
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+from datetime import datetime, timezone
+from pathlib import Path
+from email.utils import parsedate_to_datetime
+
+ROOT = Path(__file__).resolve().parent
+STATE_FILE = ROOT / "state.json"
+CONFIG_FILE = ROOT / "sources.json"
+API_BASE = "https://botapi.rubika.ir/v3"
+
+
+def clean(value: str) -> str:
+    return re.sub(r"\\s+", " ", value or "").strip()
+
+
+def fetch(url: str, timeout: int = 20) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": "RubikaTrendBot/1.0"})
+    with urllib.request.urlopen(req, timeout=timeout) as response:
+        return response.read()
+
+
+def parse_date(value: str) -> float:
+    if not value:
+        return 0
+    try:
+        return parsedate_to_datetime(value).timestamp()
+    except Exception:
+        try:
+            return datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
+        except Exception:
+            return 0
+
+
+def parse_feed(xml_data: bytes, source: dict) -> list[dict]:
+    root = ET.fromstring(xml_data)
+    entries = []
+    for item in root.findall(".//item"):
+        title = clean(item.findtext("title", ""))
+        link = clean(item.findtext("link", ""))
+        desc = clean(item.findtext("description", ""))
+        date = parse_date(item.findtext("pubDate", ""))
+        if title and link:
+            entries.append({"title": title, "link": link, "description": desc,
+                            "published": date, "source": source.get("name", "منبع")})
+    ns = {"atom": "http://www.w3.org/2005/Atom"}
+    for item in root.findall(".//atom:entry", ns):
+        title = clean(item.findtext("atom:title", "", ns))
+        link_el = item.find("atom:link", ns)
+        link = link_el.attrib.get("href", "") if link_el is not None else ""
+        desc = clean(item.findtext("atom:summary", "", ns))
+        date = parse_date(item.findtext("atom:published", "", ns) or
+                          item.findtext("atom:updated", "", ns))
+        if title and link:
+            entries.append({"title": title, "link": link, "description": desc,
+                            "published": date, "source": source.get("name", "منبع")})
+    return entries
+
+
+def load_state() -> set[str]:
+    try:
+        return set(json.loads(STATE_FILE.read_text(encoding="utf-8")).get("seen", []))
+    except (OSError, ValueError, TypeError):
+        return set()
+
+
+def save_state(seen: set[str]) -> None:
+    # Keep a bounded history to avoid an ever-growing Actions artifact.
+    payload = {"seen": list(seen)[-5000:]}
+    STATE_FILE.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def rubika_send(token: str, chat_id: str, text: str) -> None:
+    url = f"{API_BASE}/{urllib.parse.quote(token, safe='')}/sendMessage"
+    body = json.dumps({"chat_id": chat_id, "text": text}).encode("utf-8")
+    req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=25) as response:
+        result = json.loads(response.read().decode("utf-8"))
+    if result.get("status") not in ("OK", "ok", 200, "200", None):
+        raise RuntimeError(f"Rubika API returned an error: {result}")
+
+
+def main() -> int:
+    token = os.environ.get("RUBIKA_BOT_TOKEN", "").strip()
+    chat_id = os.environ.get("RUBIKA_CHANNEL_ID", "").strip()
+    if not token or not chat_id:
+        print("Missing RUBIKA_BOT_TOKEN or RUBIKA_CHANNEL_ID.", file=sys.stderr)
+        return 2
+
+    config = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+    keywords = [k.casefold() for k in config.get("keywords", [])]
+    exclude = [k.casefold() for k in config.get("exclude_keywords", [])]
+    max_posts = int(os.environ.get("MAX_POSTS_PER_RUN", config.get("max_posts_per_run", 5)))
+    max_age_hours = int(config.get("max_age_hours", 72))
+    seen = load_state()
+    now = time.time()
+    candidates = []
+
+    for source in config.get("feeds", []):
+        try:
+            candidates.extend(parse_feed(fetch(source["url"]), source))
+        except Exception as exc:
+            print(f"Feed error ({source.get('name', source.get('url'))}): {exc}", file=sys.stderr)
+
+    filtered = []
+    for entry in candidates:
+        key = hashlib.sha256(entry["link"].encode("utf-8")).hexdigest()
+        text = (entry["title"] + " " + entry["description"]).casefold()
+        if key in seen or any(word in text for word in exclude):
+            continue
+        if keywords and not any(word in text for word in keywords):
+            continue
+        if entry["published"] and now - entry["published"] > max_age_hours * 3600:
+            continue
+        entry["key"] = key
+        filtered.append(entry)
+
+    # Newest first; feeds without dates are considered last.
+    filtered.sort(key=lambda x: x["published"], reverse=True)
+    sent = 0
+    for entry in filtered[:max_posts]:
+        message = (
+            f"🎬 {entry['title']}\n\n"
+            f"📌 دسته: مداحی، کلیپ و محتوای مذهبی\n"
+            f"📰 منبع: {entry['source']}\n"
+            f"🔗 مشاهده محتوا: {entry['link']}\n\n"
+            "اگر صاحب اثر هستید و تمایلی به انتشار پیوند ندارید، لطفاً اطلاع دهید."
+        )
+        rubika_send(token, chat_id, message)
+        seen.add(entry["key"])
+        sent += 1
+        time.sleep(1)
+
+    save_state(seen)
+    print(f"Published {sent} item(s); scanned {len(candidates)} feed item(s).")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
