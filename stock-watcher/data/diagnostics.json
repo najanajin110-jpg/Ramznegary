@@ -1,0 +1,31 @@
+{
+  "checkedAt": "2026-12-19T10:42:57.871815+00:00",
+  "runner": "GitHub Actions ubuntu-latest",
+  "sources": {
+    "webgw_cash": {
+      "url": "https://webgw.tse.ir/InstrumentProvider/api/v1/MarketWatch/MarketWatchCash/fa",
+      "error": "ConnectTimeout: HTTPSConnectionPool(host='webgw.tse.ir', port=443): Max retries exceeded with url: /InstrumentProvider/api/v1/MarketWatch/MarketWatchCash/fa (Caused by ConnectTimeoutError(<HTTPSConnection(host='webgw.tse.ir', port=443) at 0x7fdfebb11fa0>, 'Connection to webgw.tse.ir timed out. (connect timeout=22)'"
+    },
+    "webgw_summary": {
+      "url": "https://webgw.tse.ir/InstrumentProvider/api/v1/Instrument/MarketSummary/fa",
+      "error": "ConnectTimeout: HTTPSConnectionPool(host='webgw.tse.ir', port=443): Max retries exceeded with url: /InstrumentProvider/api/v1/Instrument/MarketSummary/fa (Caused by ConnectTimeoutError(<HTTPSConnection(host='webgw.tse.ir', port=443) at 0x7fdfe9ce2870>, 'Connection to webgw.tse.ir timed out. (connect timeout=22)'))"
+    },
+    "legacy_excel": {
+      "url": "https://old.tsetmc.com/tsev2/excel/MarketWatchPlus.aspx?d=0",
+      "error": "ConnectTimeout: HTTPSConnectionPool(host='old.tsetmc.com', port=443): Max retries exceeded with url: /tsev2/excel/MarketWatchPlus.aspx?d=0 (Caused by ConnectTimeoutError(<HTTPSConnection(host='old.tsetmc.com', port=443) at 0x7fdfe9ce2cc0>, 'Connection to old.tsetmc.com timed out. (connect timeout=22)'))"
+    },
+    "cdn_marketwatch": {
+      "url": "https://cdn.tsetmc.com/api/ClosingPrice/GetMarketWatch?market=0&industrialGroup=&paperTypes%5B0%5D=1&paperTypes%5B1%5D=2&paperTypes%5B2%5D=3&paperTypes%5B3%5D=4&paperTypes%5B4%5D=5&paperTypes%5B5%5D=6&paperTypes%5B6%5D=7&paperTypes%5B7%5D=8&paperTypes%5B8%5D=9&showTraded=false&withBestLimits=false&hEven=0&RefID=0",
+      "error": "ConnectTimeout: HTTPSConnectionPool(host='cdn.tsetmc.com', port=443): Max retries exceeded with url: /api/ClosingPrice/GetMarketWatch?market=0&industrialGroup=&paperTypes%5B0%5D=1&paperTypes%5B1%5D=2&paperTypes%5B2%5D=3&paperTypes%5B3%5D=4&paperTypes%5B4%5D=5&paperTypes%5B5%5D=6&paperTypes%5B6%5D=7&paperTypes%5B7%5"
+    },
+    "quantio_public_page": {
+      "url": "https://mcp.quantio.ir/adapters/tsetmc",
+      "httpStatus": 402,
+      "contentType": "application/json",
+      "bytes": 57,
+      "error": "HTTP response was not successful",
+      "bodyPreview": "{\"error\": {\"code\": \"402\", \"message\": \"Payment required\"}}"
+    }
+  },
+  "hasUsableSource": false
+}
