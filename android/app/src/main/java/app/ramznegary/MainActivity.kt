@@ -8,6 +8,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -178,6 +180,10 @@ private fun RamznegaryApp() {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text(authError ?: "در حال آماده‌سازی اتصال امن...", color = Color(0xFFB8C6E8))
                 } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().weight(0.38f).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                     Text("نوع گفتگو", color = Color.White)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
@@ -318,8 +324,10 @@ private fun RamznegaryApp() {
                         Text(if (busy) "در حال اتصال..." else if (activeRoom) "متصل هستی" else "اتصال به گفتگو")
                     }
 
+                    }
+
                     Card(
-                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        modifier = Modifier.fillMaxWidth().weight(0.62f),
                         colors = CardDefaults.cardColors(containerColor = Color(0xFF141C30))
                     ) {
                         Column(
@@ -348,7 +356,7 @@ private fun RamznegaryApp() {
                                 )
                             }
                             LazyColumn(
-                                modifier = Modifier.weight(1f).fillMaxWidth().heightIn(min = 120.dp),
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 if (visibleMessages.isEmpty()) {
