@@ -47,7 +47,7 @@ table{width:100%;border-collapse:collapse;min-width:760px}th,td{text-align:right
 <section id="industry" class="view hidden"><div class="panel"><h2>نمای صنایع</h2><div class="cards" style="margin-top:12px" id="industryCards"></div></div></section>
 <section id="depth" class="view hidden"><div class="panel"><div class="section-head"><h2>عمق بازار و مظنه‌ها</h2><span class="tag wait">داده سفارش‌ها متصل نیست</span></div><div class="detail-grid"><div class="detail"><small>بهترین قیمت خرید</small><b>—</b></div><div class="detail"><small>بهترین قیمت فروش</small><b>—</b></div><div class="detail"><small>حجم سفارش‌های خرید</small><b>—</b></div><div class="detail"><small>حجم سفارش‌های فروش</small><b>—</b></div></div><div class="chart">نمودار عمق تجمعی و غیرتجمعی پس از اتصال داده سفارش‌ها نمایش داده می‌شود</div></div></section>
 </div></div>
-<div class="note"><b>شفافیت داده:</b> داشبورد فقط داده عمومی و خواندنی بازار را از مسیر عمومی TSETMC درخواست می‌کند؛ اتصال حساب مفید، ورود، پرتفوی خصوصی و ثبت سفارش ندارد. این API رسمیِ مستند برای توسعه‌دهندگان نیست و ممکن است به‌دلیل محدودیت شبکه، CORS یا تغییر سرویس در دسترس نباشد. زمان آخرین دریافت و خطای اتصال نمایش داده می‌شود. در صورت قطع منبع، داده قبلی به‌عنوان زنده معرفی نمی‌شود. این صفحه ابزار آموزشی و اطلاعاتی است و سیگنال خریدوفروش تولید نمی‌کند.</div>
+<div class="note"><b>شفافیت داده:</b> داشبورد داده عمومی و خواندنی بازار از طریق یک واسط سروری دریافت می‌شود تا محدودیت CORS مرورگر کاهش یابد. منبع ممکن است محدودیت منطقه‌ای یا تغییرات فنی داشته باشد؛ زمان دریافت و وضعیت خطا نمایش داده می‌شود. اتصال حساب مفید، ورود، پرتفوی خصوصی و ثبت سفارش وجود ندارد. این صفحه ابزار آموزشی و اطلاعاتی است و سیگنال خریدوفروش تولید نمی‌کند.</div>
 <div class="foot">الهام از ساختار عمومی ایزی‌تریدر؛ مستقل از کارگزاری مفید · بدون اتصال به حساب کارگزاری</div>
 </main>
 <script>
@@ -66,6 +66,11 @@ const $=id=>document.getElementById(id);
 const fmt=n=>Number.isFinite(Number(n))?new Intl.NumberFormat("fa-IR",{maximumFractionDigits:2}).format(Number(n)):"—";
 const pick=(o,keys)=>{for(const k of keys){if(o&&o[k]!==undefined&&o[k]!==null&&o[k]!=="")return o[k]}return null};
 function normalizeRows(payload){
+ if(Array.isArray(payload?.items)) return payload.items.map(x=>({
+  symbol:String(x.symbol||""),name:String(x.name||x.symbol||""),market:String(x.market||"بازار سرمایه"),
+  industry:String(x.industry||"—"),last:Number(x.last)||null,close:Number(x.close)||null,
+  pct:x.pct===null||x.pct===undefined?null:Number(x.pct),volume:x.volume??null,value:x.value??null,isin:x.isin??null
+ })).filter(x=>x.symbol);
  let a=payload?.marketwatch||payload?.marketWatch||payload?.marketWatchList||payload?.data||payload;
  if(!Array.isArray(a)) return [];
  return a.map(x=>{
@@ -103,17 +108,18 @@ $("industryCards").innerHTML=["فلزات اساسی","بانک","پالایشی
 async function refreshMarket(){
  const status=$("connectionStatus"),marketStatus=$("marketStatus"),btn=$("refreshBtn");
  status.textContent="در حال دریافت داده…";marketStatus.textContent="در حال بررسی منبع";if(btn)btn.disabled=true;
- const url="https://cdn.tsetmc.com/api/ClosingPrice/GetMarketWatch?market=0&paperTypes[0]=1&paperTypes[1]=2&paperTypes[2]=3&paperTypes[3]=4&paperTypes[4]=5&paperTypes[5]=6&paperTypes[6]=7&paperTypes[7]=8&paperTypes[8]=9&withBestLimits=false&hEven=0&RefID=0";
+ const url="https://ramznegary-market-api.shieldguard-app.workers.dev/market";
  try{
   const res=await fetch(url,{cache:"no-store",headers:{"Accept":"application/json"}});
-  if(!res.ok)throw new Error("HTTP "+res.status);
-  const payload=await res.json(), rows=normalizeRows(payload);
-  if(!rows.length)throw new Error("پاسخ منبع خالی یا با ساختار ناشناخته بود");
+  const payload=await res.json();
+  if(!res.ok||!payload.ok)throw new Error(payload.message||payload.error||("HTTP "+res.status));
+  const rows=normalizeRows(payload);
+  if(!rows.length)throw new Error("واسط داده پاسخ داد، اما فهرست نمادها خالی بود");
   symbols=rows;liveData=true;lastSuccessfulAt=new Date();
   status.textContent="داده عمومی دریافت شد";marketStatus.textContent="داده دریافت شد";
   $("lastUpdate").textContent=lastSuccessfulAt.toLocaleTimeString("fa-IR");
   $("freshness").textContent="زمان دریافت از منبع عمومی";
-  $("listMeta").textContent="فهرست ابزارهای بازگشتی از TSETMC؛ نوع ابزار نیازمند پالایش";
+  $("listMeta").textContent="دریافت‌شده از درگاه عمومی بورس؛ "+fmt(rows.length)+" نماد";
   drawRows();
  }catch(err){
   liveData=false;symbols=[...seedSymbols];
@@ -121,7 +127,7 @@ async function refreshMarket(){
   $("freshness").textContent="اتصال برقرار نشد؛ قیمت زنده نداریم";
   $("listMeta").textContent="فقط نمادهای نمونه، بدون قیمت";
   $("lastUpdate").textContent="—";drawRows();
-  console.warn("TSETMC data connection failed:",err);
+  console.warn("Market data connection failed:",err); $("freshness").title=String(err);
  }finally{if(btn)btn.disabled=false;}
 }
 $("refreshBtn").addEventListener("click",refreshMarket);
