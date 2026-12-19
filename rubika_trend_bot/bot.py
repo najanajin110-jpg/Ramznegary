@@ -26,7 +26,7 @@ API_BASE = "https://botapi.rubika.ir/v3"
 
 
 def clean(value: str) -> str:
-    return re.sub(r"\\s+", " ", value or "").strip()
+    return re.sub(r"\s+", " ", value or "").strip()
 
 
 def fetch(url: str, timeout: int = 20) -> bytes:
@@ -118,14 +118,24 @@ def main() -> int:
             print(f"Feed error ({source.get('name', source.get('url'))}): {exc}", file=sys.stderr)
 
     filtered = []
+    skipped_seen = 0
+    skipped_excluded = 0
+    skipped_keyword = 0
+    skipped_old = 0
     for entry in candidates:
         key = hashlib.sha256(entry["link"].encode("utf-8")).hexdigest()
         text = (entry["title"] + " " + entry["description"]).casefold()
-        if key in seen or any(word in text for word in exclude):
+        if key in seen:
+            skipped_seen += 1
+            continue
+        if any(word in text for word in exclude):
+            skipped_excluded += 1
             continue
         if keywords and not any(word in text for word in keywords):
+            skipped_keyword += 1
             continue
         if entry["published"] and now - entry["published"] > max_age_hours * 3600:
+            skipped_old += 1
             continue
         entry["key"] = key
         filtered.append(entry)
@@ -147,7 +157,12 @@ def main() -> int:
         time.sleep(1)
 
     save_state(seen)
-    print(f"Published {sent} item(s); scanned {len(candidates)} feed item(s).")
+    print(
+        f"Published {sent} item(s); scanned {len(candidates)} feed item(s); "
+        f"skipped: already_seen={skipped_seen}, excluded={skipped_excluded}, "
+        f"keyword_mismatch={skipped_keyword}, older_than_{max_age_hours}h={skipped_old}; "
+        f"eligible={len(filtered)}."
+    )
     return 0
 
 
