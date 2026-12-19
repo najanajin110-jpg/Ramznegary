@@ -14,7 +14,7 @@ main{width:min(920px,100%);margin:auto;padding:20px 16px 48px}.top{display:flex;
 <body><main>
 <header class="top"><div class="brand"><div class="logo">⌁</div><div><h1>GanjYab AI</h1><p>زمین‌شناسی و تحلیل شواهد سطحی</p></div></div><button class="lang" id="lang">EN</button></header>
 <section class="hero"><div class="eyebrow">AI • ARCHAEOLOGY • GEOLOGY</div><h2 id="headline">تحلیل هوشمند تصویر زمین</h2><p id="intro">از سطح زمین عکس بگیر یا تصویری از گالری انتخاب کن. سامانه ویژگی‌های قابل مشاهده را بررسی می‌کند و میان مشاهده، فرضیه و شواهد معتبر تفاوت می‌گذارد.</p></section>
-<section class="panel"><h3 id="uploadTitle">۱. انتخاب تصویر زمین</h3><div class="upload"><div class="big">📷</div><p id="uploadHint">یک عکس واضح از سطح زمین انتخاب کن</p><div class="actions"><label class="filebtn" for="camera" id="cameraLabel">📸 عکس گرفتن</label><label class="filebtn" for="gallery" id="galleryLabel">🖼 انتخاب از گالری</label><input id="camera" type="file" accept="image/*" capture="environment"><input id="gallery" type="file" accept="image/*"></div><img class="preview" id="preview" alt="پیش‌نمایش تصویر انتخاب‌شده"></div>
+<section class="panel"><h3 id="uploadTitle">۱. انتخاب تصویر زمین</h3><div class="upload"><div class="big">📷</div><p id="uploadHint">یک عکس واضح از سطح زمین انتخاب کن</p><div class="actions"><button type="button" class="filebtn" id="cameraLabel">📸 عکس گرفتن</button><button type="button" class="filebtn" id="galleryLabel">🖼 انتخاب از گالری</button><input id="camera" type="file" accept="image/*" capture="environment"><input id="gallery" type="file" accept="image/*,.jpg,.jpeg,.png,.webp,.heic,.heif,.avif"></div><img class="preview" id="preview" alt="پیش‌نمایش تصویر انتخاب‌شده"></div>
 <div class="field"><label id="endpointLabel" for="endpoint">نشانی API رسمی Gemini (پیش‌فرض)</label><input id="endpoint" value="https://generativelanguage.googleapis.com/v1beta/models" autocomplete="off"></div>
 <div class="field"><label id="modelLabel" for="model">نام مدل بینایی Gemini</label><input id="model" value="gemini-3.8-flash" autocomplete="off"></div>
 <div class="field"><label id="keyLabel" for="apiKey">کلید API شخصی (در این دستگاه ذخیره نمی‌شود)</label><input id="apiKey" type="password" placeholder="API key" autocomplete="off"></div>
@@ -40,6 +40,8 @@ function choose(file){
  p.onerror=()=>{$('status').textContent=lang==='fa'?'مرورگر نمی‌تواند این فرمت را نمایش دهد. لطفاً عکس را به JPG یا PNG تبدیل کن.':'Your browser cannot display this format. Please convert it to JPG or PNG.';selected=null;p.style.display='none'};
  p.src=previewUrl;p.style.display='block';
 }
+$('cameraLabel').addEventListener('click',()=> $('camera').click());
+$('galleryLabel').addEventListener('click',()=> $('gallery').click());
 $('camera').addEventListener('change',e=>choose(e.target.files&&e.target.files[0]));
 $('gallery').addEventListener('change',e=>choose(e.target.files&&e.target.files[0]));
 function imageData(file){return new Promise((resolve,reject)=>{const img=$('preview');if(!img||!img.complete||!img.naturalWidth){reject(new Error('Preview image is not ready'));return}try{const canvas=document.createElement('canvas'),scale=Math.min(1,1400/Math.max(img.naturalWidth,img.naturalHeight));canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0,canvas.width,canvas.height);resolve(canvas.toDataURL('image/jpeg',.82))}catch(err){reject(err)}})}
