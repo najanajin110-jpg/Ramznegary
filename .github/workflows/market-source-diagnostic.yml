@@ -1,0 +1,69 @@
+name: Diagnose public market data sources
+on:
+  push:
+    paths:
+      - ".github/workflows/market-source-diagnostic.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Inspect TSE public sources
+        run: |
+          python -m pip install --quiet requests pandas openpyxl xlrd
+          python - <<'PY'
+          import requests, io, json
+          from datetime import datetime, timezone
+          headers = {"User-Agent":"Mozilla/5.0 (compatible; MarketDataDiagnostic/1.0)", "Accept":"application/json,application/vnd.ms-excel,*/*"}
+          urls = {
+            "webgw_cash":"https://webgw.tse.ir/InstrumentProvider/api/v1/MarketWatch/MarketWatchCash/fa",
+            "webgw_summary":"https://webgw.tse.ir/InstrumentProvider/api/v1/Instrument/MarketSummary/fa",
+            "legacy_excel":"https://old.tsetmc.com/tsev2/excel/MarketWatchPlus.aspx?d=0",
+            "cdn_marketwatch":"https://cdn.tsetmc.com/api/ClosingPrice/GetMarketWatch?market=0&industrialGroup=&paperTypes%5B0%5D=1&paperTypes%5B1%5D=2&paperTypes%5B2%5D=3&paperTypes%5B3%5D=4&paperTypes%5B4%5D=5&paperTypes%5B5%5D=6&paperTypes%5B6%5D=7&paperTypes%5B7%5D=8&paperTypes%5B8%5D=9&showTraded=false&withBestLimits=false&hEven=0&RefID=0"
+          }
+          for name, url in urls.items():
+            try:
+              r = requests.get(url, headers=headers, timeout=18)
+              print("\\nSOURCE", name, "HTTP", r.status_code, "TYPE", r.headers.get("content-type"), "BYTES", len(r.content))
+              if name == "legacy_excel" and r.ok:
+                print("MAGIC", repr(r.content[:16]))
+                import pandas as pd
+                parsed = False
+                for engine in ("xlrd", "openpyxl"):
+                  try:
+                    book = pd.ExcelFile(io.BytesIO(r.content), engine=engine)
+                    print("ENGINE", engine, "SHEETS", book.sheet_names)
+                    df = pd.read_excel(book, sheet_name=0, nrows=4)
+                    print("COLUMNS", json.dumps([str(c) for c in df.columns], ensure_ascii=False))
+                    print("ROWS", df.head(3).to_json(orient="records", force_ascii=False))
+                    parsed = True
+                    break
+                  except Exception as e:
+                    print("PARSE_ATTEMPT", engine, type(e).__name__, str(e)[:240])
+                print("PARSED", parsed)
+              elif r.ok:
+                try:
+                  data = r.json()
+                  if isinstance(data, dict):
+                    print("KEYS", list(data.keys())[:30])
+                    items = data.get("Items") or data.get("items") or data.get("marketwatch") or data.get("marketSummary") or []
+                  else:
+                    items = data
+                  print("COUNT", len(items) if isinstance(items, list) else "not-list")
+                  if isinstance(items, list) and items:
+                    print("SAMPLE", json.dumps(items[0], ensure_ascii=False)[:2200])
+                  elif isinstance(data, dict):
+                    print("BODY", json.dumps(data, ensure_ascii=False)[:1200])
+                except Exception:
+                  print("BODY_PREFIX", r.text[:600])
+              else:
+                print("BODY_PREFIX", r.text[:500])
+            except Exception as e:
+              print("SOURCE_ERROR", name, type(e).__name__, str(e)[:300])
+          PY
