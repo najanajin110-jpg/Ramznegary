@@ -74,7 +74,15 @@ private fun RamznegaryApp() {
     var roomKey by remember { mutableStateOf(savedRoomKey) }
     var chatMode by remember { mutableStateOf("direct") }
     var messageDraft by remember { mutableStateOf("") }
+    var messageFilter by remember { mutableStateOf("all") }
     val chatMessages = remember { mutableStateListOf<ChatMessage>() }
+    val visibleMessages = chatMessages.filter { message ->
+        when (messageFilter) {
+            "sent" -> message.senderId == currentUserId
+            "received" -> message.senderId != currentUserId
+            else -> true
+        }
+    }
     var chatNotice by remember { mutableStateOf("پس از اتصال، پیام معمولی بنویس و ارسال کن.") }
     var notice by remember { mutableStateOf("برای شروع، کلید مشترک را وارد کن یا یک کلید تازه بساز.") }
     var authReady by remember { mutableStateOf(false) }
@@ -322,11 +330,41 @@ private fun RamznegaryApp() {
                                 Text("صندوق گفتگو", style = MaterialTheme.typography.titleLarge, color = Color.White)
                                 Text(if (activeRoom) "همگام" else "قطع", color = if (activeRoom) Color(0xFF8FE0B0) else Color(0xFFFFC58A))
                             }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                FilterChip(
+                                    selected = messageFilter == "all",
+                                    onClick = { messageFilter = "all" },
+                                    label = { Text("همه (${chatMessages.size})") }
+                                )
+                                FilterChip(
+                                    selected = messageFilter == "sent",
+                                    onClick = { messageFilter = "sent" },
+                                    label = { Text("ارسالی (${chatMessages.count { it.senderId == currentUserId }})") }
+                                )
+                                FilterChip(
+                                    selected = messageFilter == "received",
+                                    onClick = { messageFilter = "received" },
+                                    label = { Text("دریافتی (${chatMessages.count { it.senderId != currentUserId }})") }
+                                )
+                            }
                             LazyColumn(
                                 modifier = Modifier.weight(1f).fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                items(chatMessages, key = { it.id }) { message ->
+                                if (visibleMessages.isEmpty()) {
+                                    item {
+                                        Text(
+                                            when (messageFilter) {
+                                                "sent" -> "هنوز پیامی ارسال نکرده‌ای."
+                                                "received" -> "هنوز پیامی دریافت نکرده‌ای."
+                                                else -> if (activeRoom) "هنوز پیامی در این گفتگو نیست. اولین پیام را بفرست." else "برای دیدن پیام‌ها ابتدا به گفتگو وصل شو."
+                                            },
+                                            color = Color(0xFFB8C6E8),
+                                            modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp)
+                                        )
+                                    }
+                                }
+                                items(visibleMessages, key = { it.id }) { message ->
                                     Surface(
                                         color = if (message.sender == "من") Color(0xFF203F88) else Color(0xFF25324E),
                                         shape = RoundedCornerShape(14.dp),
