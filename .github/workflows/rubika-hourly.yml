@@ -1,0 +1,39 @@
+name: Rubika hourly content discovery
+
+on:
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rubika-hourly-bot
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run publisher
+        env:
+          RUBIKA_BOT_TOKEN: ${{ secrets.RUBIKA_BOT_TOKEN }}
+          RUBIKA_CHANNEL_ID: ${{ secrets.RUBIKA_CHANNEL_ID }}
+          MAX_POSTS_PER_RUN: "5"
+        run: python rubika_trend_bot/bot.py
+      - name: Save duplicate-prevention state
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add rubika_trend_bot/state.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Update Rubika bot published-item state"
+            git push
+          fi
