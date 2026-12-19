@@ -20,22 +20,24 @@ import androidx.compose.ui.unit.dp
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.auth
-import io.github.jan.supabase.realtime.Realtime
-import io.github.jan.supabase.realtime.broadcastFlow
-import io.github.jan.supabase.realtime.channel
-import io.github.jan.supabase.realtime.realtime
+import io.github.jan.supabase.postgrest.Postgrest
+import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import java.security.MessageDigest
+import java.time.Instant
+import java.util.UUID
 
 private const val SUPABASE_URL = "https://ohbgfeacwpszzgjeertv.supabase.co"
 private const val SUPABASE_KEY = "sb_publishable_mN0Aii05bLwWPDMPZZOp-g_SdIbAqsd"
 private val supabase = createSupabaseClient(SUPABASE_URL, SUPABASE_KEY) {
     install(Auth)
-    install(Realtime)
+    install(Postgrest)
 }
 
 class MainActivity : ComponentActivity() {
@@ -46,13 +48,21 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private data class ChatMessage(val id: Long, val sender: String, val text: String)
+private data class ChatMessage(
+    val id: String,
+    val senderId: String,
+    val sender: String,
+    val text: String,
+    val status: String
+)
 
-private fun roomTopic(key: String, mode: String): String {
+private fun roomId(key: String, mode: String): String {
     val bytes = MessageDigest.getInstance("SHA-256").digest("$mode:$key".toByteArray(Charsets.UTF_8))
-    val hex = bytes.joinToString("") { "%02x".format(it) }
-    return "room:$hex"
+    return bytes.joinToString("") { "%02x".format(it) }
 }
+
+private fun jsonText(row: JsonObject, name: String): String =
+    row[name]?.jsonPrimitive?.contentOrNull.orEmpty()
 
 @Composable
 private fun RamznegaryApp() {
@@ -71,14 +81,67 @@ private fun RamznegaryApp() {
     var authError by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var activeRoom by remember { mutableStateOf(false) }
-    var channel by remember { mutableStateOf<io.github.jan.supabase.realtime.RealtimeChannel?>(null) }
-    var receiveJob by remember { mutableStateOf<Job?>(null) }
+    var activeRoomId by remember { mutableStateOf<String?>(null) }
+    var currentUserId by remember { mutableStateOf<String?>(null) }
+    var pollJob by remember { mutableStateOf<Job?>(null) }
+
+    suspend fun refreshMessages(room: String, userId: String, key: String) {
+        val rows = supabase.from("chat_messages").select {
+            filter { eq("room_id", room) }
+        }.decodeList<JsonObject>()
+
+        val refreshed = rows.sortedBy { jsonText(it, "created_at") }.mapNotNull { row ->
+            val id = jsonText(row, "id")
+            val senderId = jsonText(row, "sender_id")
+            val encrypted = jsonText(row, "ciphertext")
+            if (id.isBlank() || senderId.isBlank() || encrypted.isBlank()) return@mapNotNull null
+            val plain = runCatching { MessageCrypto.decryptFromCode(encrypted, key) }.getOrNull()
+                ?: return@mapNotNull null
+
+            if (senderId != userId) {
+                val receipt = supabase.from("chat_message_receipts").select {
+                    filter {
+                        eq("message_id", id)
+                        eq("user_id", userId)
+                    }
+                }.decodeList<JsonObject>()
+                if (receipt.isEmpty()) {
+                    supabase.from("chat_message_receipts").insert(
+                        JsonObject(mapOf(
+                            "message_id" to JsonPrimitive(id),
+                            "user_id" to JsonPrimitive(userId)
+                        ))
+                    )
+                }
+            }
+
+            val status = if (senderId == userId) {
+                val receipts = supabase.from("chat_message_receipts").select {
+                    filter { eq("message_id", id) }
+                }.decodeList<JsonObject>()
+                if (receipts.any { jsonText(it, "user_id") != userId }) "دریافت‌شده ✓✓" else "ارسال‌شده ✓"
+            } else {
+                "دریافت شد"
+            }
+            ChatMessage(
+                id = id,
+                senderId = senderId,
+                sender = if (senderId == userId) "من" else "طرف مقابل",
+                text = plain,
+                status = status
+            )
+        }
+        chatMessages.clear()
+        chatMessages.addAll(refreshed)
+    }
 
     LaunchedEffect(Unit) {
         try {
             if (supabase.auth.currentSessionOrNull() == null) {
                 supabase.auth.signInAnonymously()
             }
+            currentUserId = supabase.auth.currentUserOrNull()?.id
+                ?: throw IllegalStateException("شناسه کاربر ناشناس دریافت نشد.")
             authReady = true
             authError = null
         } catch (e: Exception) {
@@ -99,7 +162,7 @@ private fun RamznegaryApp() {
             ) {
                 Text("رمزنگاری", style = MaterialTheme.typography.headlineMedium, color = Color.White)
                 Text(
-                    "فقط با کلید مشترک وصل شو؛ پیام‌ها خودکار رمزنگاری و ردوبدل می‌شوند.",
+                    "پیام‌ها با کلید مشترک رمزنگاری و در صندوق گفت‌وگو ذخیره می‌شوند.",
                     color = Color(0xFFB8C6E8)
                 )
 
@@ -111,19 +174,34 @@ private fun RamznegaryApp() {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
                             selected = chatMode == "direct",
-                            onClick = { chatMode = "direct"; activeRoom = false },
+                            onClick = {
+                                pollJob?.cancel()
+                                activeRoom = false
+                                activeRoomId = null
+                                chatMode = "direct"
+                            },
                             label = { Text("دونفره") }
                         )
                         FilterChip(
                             selected = chatMode == "group",
-                            onClick = { chatMode = "group"; activeRoom = false },
+                            onClick = {
+                                pollJob?.cancel()
+                                activeRoom = false
+                                activeRoomId = null
+                                chatMode = "group"
+                            },
                             label = { Text("گروهی") }
                         )
                     }
 
                     OutlinedTextField(
                         value = roomKey,
-                        onValueChange = { roomKey = it; activeRoom = false },
+                        onValueChange = {
+                            roomKey = it
+                            pollJob?.cancel()
+                            activeRoom = false
+                            activeRoomId = null
+                        },
                         label = { Text("کلید مشترک") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
@@ -136,7 +214,9 @@ private fun RamznegaryApp() {
                                 roomKey = MessageCrypto.newRoomKey()
                                 savedRoomKey = roomKey
                                 RoomKeyVault.save(context, roomKey)
+                                pollJob?.cancel()
                                 activeRoom = false
+                                activeRoomId = null
                                 notice = "کلید تازه ساخته و روی همین دستگاه ذخیره شد؛ آن را فقط با اعضای موردنظر به اشتراک بگذار."
                             }
                         ) { Text("ساخت کلید") }
@@ -157,6 +237,8 @@ private fun RamznegaryApp() {
                             onClick = {
                                 roomKey = savedRoomKey
                                 activeRoom = false
+                                activeRoomId = null
+                                pollJob?.cancel()
                                 notice = "کلید ذخیره‌شده بازیابی شد."
                             }
                         ) { Text("بازیابی کلید") }
@@ -179,43 +261,46 @@ private fun RamznegaryApp() {
                         onClick = {
                             scope.launch {
                                 busy = true
+                                pollJob?.cancel()
                                 activeRoom = false
-                                receiveJob?.cancel()
                                 try {
-                                    channel?.let { runCatching { supabase.realtime.removeChannel(it) } }
+                                    val uid = currentUserId ?: error("ورود کاربر کامل نشده است.")
                                     val keyForRoom = roomKey.trim()
-                                    supabase.realtime.setAuth()
-                                    val newChannel = supabase.realtime.channel(roomTopic(keyForRoom, chatMode)) {
-                                        isPrivate = true
-                                        broadcast {
-                                            acknowledgeBroadcasts = true
+                                    val rid = roomId(keyForRoom, chatMode)
+
+                                    val membership = supabase.from("chat_room_members").select {
+                                        filter {
+                                            eq("room_id", rid)
+                                            eq("user_id", uid)
                                         }
+                                    }.decodeList<JsonObject>()
+
+                                    if (membership.isEmpty()) {
+                                        supabase.from("chat_room_members").insert(
+                                            JsonObject(mapOf(
+                                                "room_id" to JsonPrimitive(rid),
+                                                "user_id" to JsonPrimitive(uid)
+                                            ))
+                                        )
                                     }
-                                    channel = newChannel
-                                    receiveJob = scope.launch {
-                                        newChannel.broadcastFlow<JsonObject>("manual_code").collect { payload ->
-                                            runCatching {
-                                                val code = payload["code"]?.toString()?.trim('"') ?: return@runCatching
-                                                val plain = MessageCrypto.decryptFromCode(code, keyForRoom)
-                                                chatMessages.add(ChatMessage(System.nanoTime(), "طرف مقابل", plain))
-                                            }.onFailure {
-                                                chatNotice = "یک پیام نامعتبر یا با کلید متفاوت دریافت شد."
-                                            }
-                                        }
-                                    }
-                                    withTimeout(20_000) {
-                                        supabase.realtime.connect()
-                                        newChannel.subscribe(blockUntilSubscribed = true)
-                                    }
-                                    chatMessages.clear()
+
+                                    refreshMessages(rid, uid, keyForRoom)
+                                    activeRoomId = rid
                                     activeRoom = true
-                                    notice = "متصل شدی. حالا پیام معمولی بفرست."
+                                    notice = "به صندوق گفت‌وگو وصل شدی. پیام‌های قبلی هم بارگذاری شدند."
+                                    pollJob = scope.launch {
+                                        while (activeRoom && activeRoomId == rid) {
+                                            try {
+                                                refreshMessages(rid, uid, keyForRoom)
+                                                chatNotice = "صندوق پیام همگام است."
+                                            } catch (e: Exception) {
+                                                chatNotice = "همگام‌سازی ناموفق؛ اتصال اینترنت را بررسی کن."
+                                            }
+                                            delay(2200)
+                                        }
+                                    }
                                 } catch (e: Exception) {
-                                    receiveJob?.cancel()
-                                    receiveJob = null
-                                    channel?.let { runCatching { supabase.realtime.removeChannel(it) } }
-                                    channel = null
-                                    notice = e.message ?: "اتصال برقرار نشد. اینترنت و کلید را بررسی کن."
+                                    notice = e.message ?: "اتصال به صندوق پیام ناموفق بود."
                                 } finally {
                                     busy = false
                                 }
@@ -234,8 +319,8 @@ private fun RamznegaryApp() {
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("گفتگو", style = MaterialTheme.typography.titleLarge, color = Color.White)
-                                Text(if (activeRoom) "آنلاین" else "قطع", color = if (activeRoom) Color(0xFF8FE0B0) else Color(0xFFFFC58A))
+                                Text("صندوق گفتگو", style = MaterialTheme.typography.titleLarge, color = Color.White)
+                                Text(if (activeRoom) "همگام" else "قطع", color = if (activeRoom) Color(0xFF8FE0B0) else Color(0xFFFFC58A))
                             }
                             LazyColumn(
                                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -250,6 +335,7 @@ private fun RamznegaryApp() {
                                         Column(Modifier.padding(10.dp)) {
                                             Text(message.sender, style = MaterialTheme.typography.labelSmall, color = Color(0xFFB8C6E8))
                                             Text(message.text, color = Color.White)
+                                            Text(message.status, style = MaterialTheme.typography.labelSmall, color = Color(0xFFB8C6E8))
                                         }
                                     }
                                 }
@@ -268,22 +354,32 @@ private fun RamznegaryApp() {
                                 enabled = activeRoom && messageDraft.isNotBlank() && !busy,
                                 onClick = {
                                     val plain = messageDraft.trim()
-                                    val activeChannel = channel
-                                    val activeKey = roomKey.trim()
-                                    if (activeChannel != null) {
+                                    val rid = activeRoomId
+                                    val uid = currentUserId
+                                    val key = roomKey.trim()
+                                    if (rid != null && uid != null) {
                                         scope.launch {
                                             busy = true
                                             try {
-                                                val encrypted = MessageCrypto.encryptToCode(plain, activeKey)
-                                                val payload = JsonObject(
-                                                    mapOf("code" to JsonPrimitive(encrypted))
+                                                val encrypted = MessageCrypto.encryptToCode(plain, key)
+                                                val messageId = UUID.randomUUID().toString()
+                                                val createdAt = Instant.now().toString()
+                                                supabase.from("chat_messages").insert(
+                                                    JsonObject(mapOf(
+                                                        "id" to JsonPrimitive(messageId),
+                                                        "room_id" to JsonPrimitive(rid),
+                                                        "sender_id" to JsonPrimitive(uid),
+                                                        "ciphertext" to JsonPrimitive(encrypted),
+                                                        "created_at" to JsonPrimitive(createdAt)
+                                                    ))
                                                 )
-                                                activeChannel.broadcast("manual_code", payload)
-                                                chatMessages.add(ChatMessage(System.nanoTime(), "من", plain))
+                                                chatMessages.add(
+                                                    ChatMessage(messageId, uid, "من", plain, "ارسال‌شده ✓")
+                                                )
                                                 messageDraft = ""
-                                                chatNotice = "پیام ارسال شد."
+                                                chatNotice = "پیام در صندوق امن ذخیره شد؛ منتظر دریافت مخاطب است."
                                             } catch (e: Exception) {
-                                                chatNotice = e.message ?: "ارسال پیام ناموفق بود."
+                                                chatNotice = "ارسال ناموفق بود: ${e.message ?: "خطای نامشخص"}"
                                             } finally {
                                                 busy = false
                                             }
@@ -305,7 +401,7 @@ private fun RamznegaryApp() {
                     )
                 }
                 Text(
-                    "پیام متنی با AES-GCM و کلید مشترک رمزنگاری می‌شود. این نسخه تاریخچه دائمی ندارد؛ پیام‌ها فقط هنگام آنلاین بودن اعضا از طریق اتصال زنده ردوبدل می‌شوند.",
+                    "متن پیام فقط روی دستگاه رمزگشایی می‌شود؛ سرور متن رمز‌شده را نگه می‌دارد. دریافت‌شدن زمانی ثبت می‌شود که دستگاه مقصد پیام را همگام کند.",
                     color = Color(0xFFFFC58A),
                     style = MaterialTheme.typography.bodySmall
                 )
