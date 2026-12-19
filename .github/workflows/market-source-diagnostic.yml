@@ -31,7 +31,8 @@ jobs:
               "webgw_cash": "https://webgw.tse.ir/InstrumentProvider/api/v1/MarketWatch/MarketWatchCash/fa",
               "webgw_summary": "https://webgw.tse.ir/InstrumentProvider/api/v1/Instrument/MarketSummary/fa",
               "legacy_excel": "https://old.tsetmc.com/tsev2/excel/MarketWatchPlus.aspx?d=0",
-              "cdn_marketwatch": "https://cdn.tsetmc.com/api/ClosingPrice/GetMarketWatch?market=0&industrialGroup=&paperTypes%5B0%5D=1&paperTypes%5B1%5D=2&paperTypes%5B2%5D=3&paperTypes%5B3%5D=4&paperTypes%5B4%5D=5&paperTypes%5B5%5D=6&paperTypes%5B6%5D=7&paperTypes%5B7%5D=8&paperTypes%5B8%5D=9&showTraded=false&withBestLimits=false&hEven=0&RefID=0"
+              "cdn_marketwatch": "https://cdn.tsetmc.com/api/ClosingPrice/GetMarketWatch?market=0&industrialGroup=&paperTypes%5B0%5D=1&paperTypes%5B1%5D=2&paperTypes%5B2%5D=3&paperTypes%5B3%5D=4&paperTypes%5B4%5D=5&paperTypes%5B5%5D=6&paperTypes%5B6%5D=7&paperTypes%5B7%5D=8&paperTypes%5B8%5D=9&showTraded=false&withBestLimits=false&hEven=0&RefID=0",
+              "quantio_public_page": "https://mcp.quantio.ir/adapters/tsetmc"
           }
           report = {
               "checkedAt": datetime.now(timezone.utc).isoformat(),
@@ -51,6 +52,26 @@ jobs:
                   if not response.ok:
                       item["error"] = "HTTP response was not successful"
                       item["bodyPreview"] = response.text[:350]
+                  elif name == "quantio_public_page":
+                      from html.parser import HTMLParser
+                      class TableParser(HTMLParser):
+                          def __init__(self): super().__init__(); self.rows=[]; self.row=None; self.cell=None
+                          def handle_starttag(self, tag, attrs):
+                              if tag=="tr": self.row=[]
+                              elif tag in ("td","th") and self.row is not None: self.cell=""
+                          def handle_data(self, data):
+                              if self.cell is not None: self.cell += data
+                          def handle_endtag(self, tag):
+                              if tag in ("td","th") and self.cell is not None and self.row is not None:
+                                  self.row.append(" ".join(self.cell.split())); self.cell=None
+                              elif tag=="tr" and self.row is not None:
+                                  if self.row: self.rows.append(self.row)
+                                  self.row=None
+                      parser=TableParser(); parser.feed(response.text)
+                      data_rows=[row for row in parser.rows if len(row)>=6 and any("\\u0600" <= ch <= "\\u06ff" for ch in row[0])]
+                      item["htmlTitle"] = response.text[:250]
+                      item["tableRows"] = len(data_rows)
+                      item["sampleRows"] = data_rows[:8]
                   elif name == "legacy_excel":
                       item["magicBytesHex"] = response.content[:12].hex()
                       parsed = False
@@ -101,7 +122,7 @@ jobs:
               report["sources"][name] = item
 
           report["hasUsableSource"] = any(
-              (source.get("itemCount", 0) or 0) > 0 or source.get("parsedAsSpreadsheet")
+              (source.get("itemCount", 0) or 0) > 0 or source.get("parsedAsSpreadsheet") or (source.get("tableRows", 0) or 0) > 0
               for source in report["sources"].values()
           )
           with open("stock-watcher/data/diagnostics.json", "w", encoding="utf-8") as file:
