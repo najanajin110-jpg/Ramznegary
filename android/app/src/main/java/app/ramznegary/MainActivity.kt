@@ -76,13 +76,6 @@ private fun RamznegaryApp() {
     var messageDraft by remember { mutableStateOf("") }
     var messageFilter by remember { mutableStateOf("all") }
     val chatMessages = remember { mutableStateListOf<ChatMessage>() }
-    val visibleMessages = chatMessages.filter { message ->
-        when (messageFilter) {
-            "sent" -> message.senderId == currentUserId
-            "received" -> message.senderId != currentUserId
-            else -> true
-        }
-    }
     var chatNotice by remember { mutableStateOf("پس از اتصال، پیام معمولی بنویس و ارسال کن.") }
     var notice by remember { mutableStateOf("برای شروع، کلید مشترک را وارد کن یا یک کلید تازه بساز.") }
     var authReady by remember { mutableStateOf(false) }
@@ -91,6 +84,13 @@ private fun RamznegaryApp() {
     var activeRoom by remember { mutableStateOf(false) }
     var activeRoomId by remember { mutableStateOf<String?>(null) }
     var currentUserId by remember { mutableStateOf<String?>(null) }
+    val visibleMessages = chatMessages.filter { message ->
+        when (messageFilter) {
+            "sent" -> message.senderId == currentUserId
+            "received" -> message.senderId != currentUserId
+            else -> true
+        }
+    }
     var pollJob by remember { mutableStateOf<Job?>(null) }
 
     suspend fun refreshMessages(room: String, userId: String, key: String) {
