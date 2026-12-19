@@ -9,10 +9,10 @@
       "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCI47jrBArAoc8cCtJpv6qTw"
     }
   ],
-  "api_sources": [
+  "website_sources": [
     {
       "name": "کآشوب",
-      "url": "https://api.majidapi.ir/kashoob?action=newest&page=1"
+      "url": "https://kashoob.com/"
     }
   ]
 }
