@@ -117,7 +117,7 @@ async function refreshMarket(){
    res=await fetch(url,{cache:"no-store",signal:controller.signal,headers:{"Accept":"application/json"}});
   } finally { clearTimeout(timeoutId); }
   const payload=await res.json();
-  if(!res.ok||!payload.ok)throw new Error(payload.message||payload.error||("HTTP "+res.status));
+  if(!res.ok||!payload.ok){const detail=Array.isArray(payload.diagnostics)?payload.diagnostics.map(d=>d.source+": "+(d.error||("HTTP "+d.status+", ردیف "+(d.rows??0)))).join(" | "):"";throw new Error((payload.message||payload.error||("HTTP "+res.status))+(detail?" — "+detail:""));}
   const rows=normalizeRows(payload);
   if(!rows.length)throw new Error("واسط داده پاسخ داد، اما فهرست نمادها خالی بود");
   symbols=rows;liveData=true;lastSuccessfulAt=new Date();
@@ -129,7 +129,7 @@ async function refreshMarket(){
  }catch(err){
   liveData=false;symbols=[...seedSymbols];
   status.textContent=err.name==="AbortError"?"پاسخ منبع بیش از ۱۲ ثانیه طول کشید":"اتصال داده ناموفق";marketStatus.textContent="منبع در دسترس نیست";
-  $("freshness").textContent="اتصال برقرار نشد؛ قیمت زنده نداریم";
+  $("freshness").textContent=("جزئیات خطا: "+String(err.message||err)).slice(0,240);
   $("listMeta").textContent="فقط نمادهای نمونه، بدون قیمت";
   $("lastUpdate").textContent="—";drawRows();
   console.warn("Market data connection failed:",err); $("freshness").title=String(err);
