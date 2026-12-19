@@ -110,7 +110,12 @@ async function refreshMarket(){
  status.textContent="در حال دریافت داده…";marketStatus.textContent="در حال بررسی منبع";if(btn)btn.disabled=true;
  const url="https://ramznegary-market-api.shieldguard-app.workers.dev/market";
  try{
-  const res=await fetch(url,{cache:"no-store",headers:{"Accept":"application/json"}});
+  const controller=new AbortController();
+  const timeoutId=setTimeout(()=>controller.abort(),12000);
+  let res;
+  try {
+   res=await fetch(url,{cache:"no-store",signal:controller.signal,headers:{"Accept":"application/json"}});
+  } finally { clearTimeout(timeoutId); }
   const payload=await res.json();
   if(!res.ok||!payload.ok)throw new Error(payload.message||payload.error||("HTTP "+res.status));
   const rows=normalizeRows(payload);
@@ -123,7 +128,7 @@ async function refreshMarket(){
   drawRows();
  }catch(err){
   liveData=false;symbols=[...seedSymbols];
-  status.textContent="اتصال داده ناموفق";marketStatus.textContent="منبع در دسترس نیست";
+  status.textContent=err.name==="AbortError"?"پاسخ منبع بیش از ۱۲ ثانیه طول کشید":"اتصال داده ناموفق";marketStatus.textContent="منبع در دسترس نیست";
   $("freshness").textContent="اتصال برقرار نشد؛ قیمت زنده نداریم";
   $("listMeta").textContent="فقط نمادهای نمونه، بدون قیمت";
   $("lastUpdate").textContent="—";drawRows();
