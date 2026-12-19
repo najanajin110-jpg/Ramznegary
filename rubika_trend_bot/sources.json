@@ -1,12 +1,18 @@
 {
   "keywords": [],
   "exclude_keywords": [],
-  "max_age_hours": 72,
+  "max_age_hours": 168,
   "max_posts_per_run": 5,
   "feeds": [
     {
       "name": "کانال رسمی عقیق",
       "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCI47jrBArAoc8cCtJpv6qTw"
+    }
+  ],
+  "api_sources": [
+    {
+      "name": "کآشوب",
+      "url": "https://api.majidapi.ir/kashoob?action=newest&page=1"
     }
   ]
 }
