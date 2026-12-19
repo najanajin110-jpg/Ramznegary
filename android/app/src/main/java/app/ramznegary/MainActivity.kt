@@ -58,8 +58,8 @@ private data class ChatMessage(
     val status: String
 )
 
-private fun roomId(key: String, mode: String): String {
-    val bytes = MessageDigest.getInstance("SHA-256").digest("$mode:$key".toByteArray(Charsets.UTF_8))
+private fun roomId(key: String): String {
+    val bytes = MessageDigest.getInstance("SHA-256").digest("direct:$key".toByteArray(Charsets.UTF_8))
     return bytes.joinToString("") { "%02x".format(it) }
 }
 
@@ -74,7 +74,6 @@ private fun RamznegaryApp() {
 
     var savedRoomKey by remember { mutableStateOf(RoomKeyVault.load(context)) }
     var roomKey by remember { mutableStateOf(savedRoomKey) }
-    var chatMode by remember { mutableStateOf("direct") }
     var messageDraft by remember { mutableStateOf("") }
     var messageFilter by remember { mutableStateOf("all") }
     val chatMessages = remember { mutableStateListOf<ChatMessage>() }
@@ -184,29 +183,7 @@ private fun RamznegaryApp() {
                         modifier = Modifier.fillMaxWidth().weight(0.38f).verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                    Text("نوع گفتگو", color = Color.White)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = chatMode == "direct",
-                            onClick = {
-                                pollJob?.cancel()
-                                activeRoom = false
-                                activeRoomId = null
-                                chatMode = "direct"
-                            },
-                            label = { Text("دونفره") }
-                        )
-                        FilterChip(
-                            selected = chatMode == "group",
-                            onClick = {
-                                pollJob?.cancel()
-                                activeRoom = false
-                                activeRoomId = null
-                                chatMode = "group"
-                            },
-                            label = { Text("گروهی") }
-                        )
-                    }
+                    Text("گفتگوی دونفره با کلید مشترک", color = Color.White)
 
                     OutlinedTextField(
                         value = roomKey,
@@ -262,7 +239,7 @@ private fun RamznegaryApp() {
                             onClick = {
                                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
-                                    putExtra(Intent.EXTRA_TEXT, "کلید مشترک گفت‌وگو: ${roomKey.trim()}\nنوع گفتگو: ${if (chatMode == "direct") "دونفره" else "گروهی"}")
+                                    putExtra(Intent.EXTRA_TEXT, "کلید مشترک گفت‌وگو: ${roomKey.trim()}\nگفتگوی دونفره")
                                 }
                                 context.startActivity(Intent.createChooser(shareIntent, "اشتراک کلید"))
                             }
@@ -280,7 +257,7 @@ private fun RamznegaryApp() {
                                 try {
                                     val uid = currentUserId ?: error("ورود کاربر کامل نشده است.")
                                     val keyForRoom = roomKey.trim()
-                                    val rid = roomId(keyForRoom, chatMode)
+                                    val rid = roomId(keyForRoom)
 
                                     val membership = supabase.from("chat_room_members").select {
                                         filter {
