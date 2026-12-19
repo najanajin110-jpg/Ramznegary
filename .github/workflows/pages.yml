@@ -6,6 +6,7 @@ on:
       - "index.html"
       - "ganjyab-ai/**"
       - "didban-crypto/**"
+      - "stock-watcher/**"
       - ".github/workflows/**"
   workflow_dispatch:
 permissions:
