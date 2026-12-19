@@ -32,5 +32,52 @@ function choose(file){if(!file)return;if(!file.type.startsWith('image/'))return;
 $('camera').onchange=e=>choose(e.target.files[0]);$('gallery').onchange=e=>choose(e.target.files[0]);
 function imageData(file){return new Promise((resolve,reject)=>{const img=new Image(),url=URL.createObjectURL(file);img.onload=()=>{const c=document.createElement('canvas'),scale=Math.min(1,1400/Math.max(img.width,img.height));c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);resolve(c.toDataURL('image/jpeg',.82))};img.onerror=reject;img.src=url})}
 $('analyze').onclick=async()=>{if(!selected){$('status').textContent=t('needPhoto');return}const key=$('apiKey').value.trim();if(!key){$('status').textContent=t('needKey');return}const btn=$('analyze');btn.disabled=true;$('status').textContent=t('working');try{const data=await imageData(selected);const prompt=`Analyze ONLY what is visibly supported by this surface photograph. You are an evidence-focused archaeology and geology assistant, not a treasure detector. Never claim to see underground. Never infer depth, buried rooms, tunnels, skeletons, metals, gold or treasure from an ordinary surface photo. Respond in ${lang==='fa'?'Persian':'English'} with: (1) visible observations, (2) plausible natural or human-made explanations, (3) what cannot be concluded, (4) safe non-invasive next steps and when a licensed archaeologist/geophysicist is needed. Give a 0-100 SURFACE ANOMALY INDICATOR only if visible unusual features support it; clearly state this is not probability of treasure. Give image interpretation confidence separately. Return concise structured JSON with keys: anomaly_indicator, confidence, observations, hypotheses, limitations, next_steps. If the photo has no meaningful evidence, say so. Do not encourage digging or disturbance of possible archaeological sites.`;const res=await fetch($('endpoint').value.trim(),{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({model:$('model').value.trim()||'gpt-4o-mini',messages:[{role:'user',content:[{type:'text',text:prompt},{type:'image_url',image_url:{url:data}}]}],temperature:.2})});if(!res.ok)throw new Error('HTTP '+res.status+' — '+(await res.text()).slice(0,350));const json=await res.json();let txt=json.choices?.[0]?.message?.content;if(Array.isArray(txt))txt=txt.map(x=>x.text||'').join('\n');if(!txt)throw new Error(t('noText'));let obj;try{const clean=txt.replace(/^```json\s*/i,'').replace(/^```/,'').replace(/\s*```$/,'');obj=JSON.parse(clean)}catch{obj={observations:txt,anomaly_indicator:null,confidence:null}}const n=Number(obj.anomaly_indicator);$('score').textContent=Number.isFinite(n)?Math.max(0,Math.min(100,n))+'/100':'—';$('confidence').textContent=obj.confidence==null?'—':(String(obj.confidence).includes('%')?obj.confidence:String(obj.confidence)+'%');$('bar').style.width=Number.isFinite(n)?Math.max(0,Math.min(100,n))+'%':'0';const labels=lang==='fa'?{observations:'مشاهدات',hypotheses:'توضیحات احتمالی',limitations:'محدودیت‌ها',next_steps:'گام‌های بعدی'}:{observations:'Observations',hypotheses:'Possible explanations',limitations:'Limitations',next_steps:'Next steps'};let out='';for(const k of Object.keys(labels)){if(obj[k])out+=labels[k]+'\n'+(Array.isArray(obj[k])?obj[k].map(v=>'• '+v).join('\n'):obj[k])+'\n\n'}if(!out)out=txt;$('report').textContent=out;$('result').style.display='block';$('status').textContent=t('done')}catch(e){$('status').textContent=t('error')+e.message}finally{btn.disabled=false}};
+
+async function offlineSurfaceCheck(file){
+ const img=new Image(),url=URL.createObjectURL(file);
+ const loaded=new Promise((ok,no)=>{img.onload=ok;img.onerror=no;img.src=url});await loaded;
+ const c=document.createElement('canvas'),s=Math.min(1,420/Math.max(img.width,img.height));
+ c.width=Math.max(1,Math.round(img.width*s));c.height=Math.max(1,Math.round(img.height*s));
+ const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0,c.width,c.height);
+ const d=x.getImageData(0,0,c.width,c.height).data,w=c.width,h=c.height,g=new Float32Array(w*h);
+ let sum=0,sum2=0,sat=0,bright=0,dark=0,edge=0,n=0;
+ for(let i=0,p=0;i<d.length;i+=4,p++){const r=d[i],b=d[i+2],gg=d[i+1],y=.299*r+.587*gg+.114*b,mx=Math.max(r,gg,b),mn=Math.min(r,gg,b);g[p]=y;sum+=y;sum2+=y*y;sat+=mx?100*(mx-mn)/mx:0;if(y>210)bright++;if(y<55)dark++}
+ for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){let p=yy*w+xx;if(xx+1<w){edge+=Math.abs(g[p]-g[p+1]);n++}if(yy+1<h){edge+=Math.abs(g[p]-g[p+w]);n++}}
+ URL.revokeObjectURL(url);
+ const count=w*h,mean=sum/count,sd=Math.sqrt(Math.max(0,sum2/count-mean*mean)),e=edge/Math.max(1,n),sa=sat/count;
+ return {mean:Math.round(mean),sd:Math.round(sd),edge:e.toFixed(1),sat:Math.round(sa),bright:Math.round(bright/count*100),dark:Math.round(dark/count*100),score:Math.round(Math.min(100,sd*.55+e*.9+Math.abs(sa-28)*.18))};
+}
+$('analyze').onclick=async()=>{
+ if(!selected){$('status').textContent=t('needPhoto');return}
+ const btn=$('analyze');btn.disabled=true;
+ try{
+  if(!$('apiKey').value.trim()){
+   $('status').textContent=lang==='fa'?'در حال بررسی محلی تصویر…':'Inspecting image locally…';
+   const a=await offlineSurfaceCheck(selected),fa=lang==='fa';
+   $('score').textContent=a.score+'/100';$('confidence').textContent=fa?'محاسبات پیکسلی':'Pixel metrics';$('bar').style.width=a.score+'%';
+   const lines=fa?[
+    'تحلیل تصویری اولیه (بدون هوش مصنوعی)','این گزارش فقط از محاسبات ساده روی پیکسل‌های عکس ساخته شده است.',
+    'ویژگی‌های قابل مشاهده:',
+    '• روشنایی میانگین: '+a.mean+'/255','• پراکندگی روشنایی: '+a.sd,'• تغییرات لبه/بافت تصویر: '+a.edge,
+    '• اشباع رنگ میانگین: '+a.sat+'%','• پیکسل‌های روشن: '+a.bright+'%','• پیکسل‌های تاریک: '+a.dark+'%',
+    'توضیحات احتمالی: تغییرات رنگ و بافت می‌تواند ناشی از سنگ، خاک، گیاه، سایه، نور یا کیفیت دوربین باشد.',
+    'محدودیت: این شاخص فقط ناهمگونی ظاهری عکس را خلاصه می‌کند؛ مقدار بالاتر به معنی وجود شیء مدفون، فلز، طلا یا سازه زیرزمینی نیست. از عکس معمولی عمق قابل تعیین نیست.',
+    'گام بعدی: از چند زاویه و در نور یکنواخت عکس بگیر. برای بررسی زیرسطحی به متخصص مجاز و تجهیزات ژئوفیزیکی نیاز است. محل احتمالی باستانی را حفاری یا دستکاری نکن.'
+   ]:[
+    'Basic photo inspection (offline)','This report uses simple pixel calculations only; it is not geological diagnosis or object recognition.',
+    'Visible image metrics:',
+    '• Average brightness: '+a.mean+'/255','• Brightness variation: '+a.sd,'• Edge/texture variation: '+a.edge,
+    '• Average color saturation: '+a.sat+'%','• Bright pixels: '+a.bright+'%','• Dark pixels: '+a.dark+'%',
+    'Possible explanations: Color and texture changes can come from rocks, soil, plants, shadows, lighting or camera quality.',
+    'Limitations: This indicator only summarizes visible image variation. A higher value does not mean buried objects, metal, gold or underground structures are present. Depth cannot be determined from an ordinary photo.',
+    'Next steps: Retake photos from several angles in even lighting. Subsurface assessment requires qualified specialists and geophysical instruments. Do not disturb a possible archaeological site.'
+   ];
+   $('report').textContent=lines.join('\n');$('result').style.display='block';$('status').textContent=fa?'بررسی محلی تمام شد.':'Offline inspection complete.';return;
+  }
+  $('status').textContent=lang==='fa'?'کلید API وارد شده است؛ برای تحلیل آنلاین از دکمه فعلی پس از بارگذاری مجدد استفاده کن.':'API key detected; reload to use the online analysis flow.';
+ }catch(e){$('status').textContent=(lang==='fa'?'خطا: ':'Error: ')+e.message}
+ finally{btn.disabled=false}
+};
+
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 </script></body></html>
